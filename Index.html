@@ -100,6 +100,34 @@
     .seg button.active { background: var(--green); color:#04130b; }
     #activeStoreBadge { color: var(--amber); font-size: 12px; font-weight: 600; }
 
+    /* ---------- PERIODE ---------- */
+    .period { margin-top: 16px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: rgba(0,0,0,.22); }
+    .pchips { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+    .pchip { background:#0a1613; color: var(--text-dim); border:1px solid var(--line-strong); border-radius: 8px; padding: 8px 14px; font-size:12px; font-weight:700; cursor:pointer; transition:.15s; }
+    .pchip small { color: var(--text-mute); font-weight:500; margin-left:4px; }
+    .pchip:hover { border-color: var(--green); color: var(--green); }
+    .pchip.active { background: var(--green); color:#04130b; border-color: var(--green); box-shadow: 0 0 16px -6px var(--green); }
+    .pchip.active small { color:#0b3a1f; }
+    .custom { margin-top: 12px; padding: 14px; border:1px dashed var(--line-strong); border-radius: 9px; background: rgba(15,28,24,.7); }
+    .mchips { display:grid; grid-template-columns: repeat(6, 1fr); gap:6px; margin-top: 12px; }
+    .mchip { background:#0a1613; border:1px solid var(--line); color: var(--text-mute); border-radius:6px; padding:8px 0; font-size:12px; font-weight:700; cursor:pointer; transition:.12s; }
+    .mchip:hover { border-color: var(--green-dim); color: var(--text); }
+    .mchip.on { background: rgba(74,222,128,.14); color: var(--green); border-color: var(--green); }
+    .mact { margin-top:10px; font-size:11px; color: var(--text-mute); display:flex; gap:8px; align-items:center; }
+    .range { display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px; margin-top: 12px; }
+    .range .grp { display:flex; flex-direction:column; gap:6px; }
+    .range .pair { display:flex; gap:6px; }
+    .range select { height:38px; }
+    .range .arrow { color: var(--green); font-size:18px; padding-bottom:8px; }
+    .hint { margin-top:10px; font-size:11px; color: var(--text-mute); line-height:1.6; }
+    .psum { margin-top: 12px; font-size:12px; font-weight:600; color: var(--amber); }
+    .psum.warn { color: var(--red); }
+    .pgrid { display:grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 18px; align-items:start; }
+    .pgrid .custom { margin-top: 10px; transition: .15s; }
+    .custom.active { border-style: solid; border-color: var(--green); box-shadow: 0 0 18px -10px var(--green); }
+    @media (max-width: 800px) { .pgrid { grid-template-columns: 1fr; } }
+    .notice { margin: 16px 0 0; padding: 9px 12px; border:1px solid #7a5a0b; background:#2a2008; color: var(--amber); border-radius:8px; font-size:11.5px; display:none; }
+
     /* ---------- STATES ---------- */
     .state { margin-top: 20px; border: 1px dashed var(--line-strong); border-radius: var(--radius); padding: 48px 20px; text-align:center; color: var(--text-dim); background: rgba(0,0,0,.18); }
     .state h3 { margin: 0 0 6px; color: var(--text); font-size: 15px; }
@@ -220,12 +248,61 @@
             <select id="storeSelect" disabled><option value="">Memuat daftar store...</option></select>
           </div>
           <div class="field" id="monthFilterWrap" style="display:none; min-width:190px;">
-            <label class="lbl" for="monthFilter">Filter Bulan</label>
+            <label class="lbl" for="monthFilter">Tampilkan Bulan</label>
             <select id="monthFilter" onchange="applyMonthFilter()"><option value="ALL">Semua Bulan</option></select>
           </div>
           <button id="searchBtn" class="btn primary" onclick="cariData()" disabled>▶ Jalankan Analisis</button>
           <button id="refreshBtn" class="btn" onclick="loadStores(true)" title="Perbarui daftar store dari Drive">↻ Refresh</button>
         </div>
+
+        <div class="period">
+          <div class="pgrid">
+          <div class="pcol">
+          <div class="lbl">Periode Analisis</div>
+          <div class="pchips" id="presetChips">
+            <button class="pchip" data-k="all" onclick="setPreset('all')">Semua Bulan</button>
+            <button class="pchip" data-k="q1" onclick="setPreset('q1')">Q1<small>Jan–Mar</small></button>
+            <button class="pchip" data-k="q2" onclick="setPreset('q2')">Q2<small>Apr–Jun</small></button>
+            <button class="pchip" data-k="q3" onclick="setPreset('q3')">Q3<small>Jul–Sep</small></button>
+            <button class="pchip" data-k="q4" onclick="setPreset('q4')">Q4<small>Okt–Des</small></button>
+          </div>
+          </div>
+
+          <div class="pcol">
+          <div class="lbl">Custom · pilih manual</div>
+          <div id="customPanel" class="custom">
+            <div class="seg">
+              <button id="tabMonths" class="active" onclick="setTab('months')">Pilih Bulan</button>
+              <button id="tabRange" onclick="setTab('range')">Rentang Tanggal</button>
+            </div>
+
+            <div id="paneMonths">
+              <div class="mchips" id="monthChips"></div>
+              <div class="mact">
+                <button class="link" onclick="pickAllMonths()">Pilih semua</button> ·
+                <button class="link" onclick="clearMonths()">Kosongkan</button>
+              </div>
+            </div>
+
+            <div id="paneRange" style="display:none;">
+              <div class="range">
+                <div class="grp"><span class="lbl">Dari</span>
+                  <div class="pair"><select id="fromD" onchange="onRangeChange()"></select><select id="fromM" onchange="onRangeChange()"></select></div>
+                </div>
+                <div class="arrow">→</div>
+                <div class="grp"><span class="lbl">Sampai</span>
+                  <div class="pair"><select id="toD" onchange="onRangeChange()"></select><select id="toM" onchange="onRangeChange()"></select></div>
+                </div>
+              </div>
+              <div class="hint">Tahun diabaikan. Bulan mengikuti nama tab sheet, tanggal mengikuti kolom Tanggal, jadi salah ketik tahun di baris tidak berpengaruh. Contoh 20 Nov → 10 Feb akan melewati pergantian tahun.</div>
+            </div>
+          </div>
+          </div>
+          </div>
+
+          <div class="psum" id="periodSummary"></div>
+        </div>
+
         <div class="bar2">
           <div class="seg">
             <button id="btnModeGroup" class="active" onclick="setMode('group')">Top 3 Akumulasi Item</button>
@@ -248,6 +325,7 @@
       </div>
 
       <div id="dashboardContent" style="display:none;">
+        <div id="notice" class="notice"></div>
         <section class="kpis">
           <div class="kpi hi"><div class="k">Total Pengeluaran</div><div class="v" id="kpiGrandTotal">Rp 0</div><div class="s" id="kpiMonthCount">0 bulan</div></div>
           <div class="kpi"><div class="k">Rata-rata / Bulan</div><div class="v" id="kpiAvgMonthly">Rp 0</div><div class="s">Dari bulan yang bertransaksi</div></div>
@@ -320,12 +398,130 @@
     return arr.length ? arr[0].text : '';
   }
 
-  window.onload = function () { loadStores(false); };
+  /* ================= PERIODE ================= */
+  const MONTH_LIST = [
+    { n: 1, s: 'Jan' }, { n: 2, s: 'Feb' }, { n: 3, s: 'Mar' }, { n: 4, s: 'Apr' },
+    { n: 5, s: 'Mei' }, { n: 6, s: 'Jun' }, { n: 7, s: 'Jul' }, { n: 8, s: 'Agu' },
+    { n: 9, s: 'Sep' }, { n: 10, s: 'Okt' }, { n: 11, s: 'Nov' }, { n: 12, s: 'Des' }
+  ];
+  const PRESET_MONTHS = { q1: [1,2,3], q2: [4,5,6], q3: [7,8,9], q4: [10,11,12] };
+  const ALL_MONTHS = [1,2,3,4,5,6,7,8,9,10,11,12];
+
+  let storesReady = false, analyzing = false, lastFilterLabel = '';
+  const period = {
+    preset: 'all',          // all | q1..q4 | custom
+    tab: 'months',          // months | range (dipakai saat custom)
+    months: new Set(),      // pilihan bulan custom, default kosong
+    from: { m: 0, d: 0 },   // 0 = belum dipilih
+    to: { m: 0, d: 0 }
+  };
+
+  function initPeriodControls() {
+    const dOpts = '<option value="">Tgl</option>' + Array.from({ length: 31 }, (_, i) => '<option value="' + (i + 1) + '">' + (i + 1) + '</option>').join('');
+    const mOpts = '<option value="">Bulan</option>' + MONTH_LIST.map(m => '<option value="' + m.n + '">' + m.s + '</option>').join('');
+    ['fromD', 'toD'].forEach(id => document.getElementById(id).innerHTML = dOpts);
+    ['fromM', 'toM'].forEach(id => document.getElementById(id).innerHTML = mOpts);
+    document.getElementById('monthChips').innerHTML = MONTH_LIST.map(m =>
+      '<button class="mchip" data-n="' + m.n + '" onclick="toggleMonth(' + m.n + ')">' + m.s + '</button>').join('');
+  }
+
+  function setPreset(key) {
+    // memilih preset = mengosongkan pilihan custom
+    period.preset = key;
+    period.months = new Set();
+    period.from = { m: 0, d: 0 };
+    period.to = { m: 0, d: 0 };
+    renderPeriod();
+  }
+  function setTab(t) { period.tab = t; renderPeriod(); }
+  function toggleMonth(n) {
+    period.preset = 'custom'; period.tab = 'months';
+    if (period.months.has(n)) period.months.delete(n); else period.months.add(n);
+    renderPeriod();
+  }
+  function pickAllMonths() { period.preset = 'custom'; period.tab = 'months'; period.months = new Set(ALL_MONTHS); renderPeriod(); }
+  function clearMonths() { period.preset = 'custom'; period.tab = 'months'; period.months = new Set(); renderPeriod(); }
+  function onRangeChange() {
+    period.preset = 'custom'; period.tab = 'range';
+    const v = id => +document.getElementById(id).value || 0;
+    period.from = { m: v('fromM'), d: v('fromD') };
+    period.to   = { m: v('toM'),   d: v('toD') };
+    renderPeriod();
+  }
+
+  function getFilter() {
+    if (period.preset === 'all') return { mode: 'all' };
+    if (PRESET_MONTHS[period.preset]) return { mode: 'months', months: PRESET_MONTHS[period.preset].slice() };
+    if (period.tab === 'range') return { mode: 'range', from: period.from, to: period.to };
+    const arr = Array.from(period.months).sort((a, b) => a - b);
+    if (arr.length === 12) return { mode: 'all' };
+    return { mode: 'months', months: arr };
+  }
+  function rangeComplete() {
+    return !!(period.from.m && period.from.d && period.to.m && period.to.d);
+  }
+  function filterValid() {
+    const f = getFilter();
+    if (f.mode === 'months') return f.months.length > 0;
+    if (f.mode === 'range') return rangeComplete();
+    return true;
+  }
+  // ringkas bulan berurutan: [1,2,3,5] -> "Jan–Mar, Mei"
+  function compressMonths(arr) {
+    const short = n => MONTH_LIST[n - 1].s;
+    const out = []; let i = 0;
+    while (i < arr.length) {
+      let j = i;
+      while (j + 1 < arr.length && arr[j + 1] === arr[j] + 1) j++;
+      out.push(j - i >= 2 ? short(arr[i]) + '–' + short(arr[j]) : arr.slice(i, j + 1).map(short).join(', '));
+      i = j + 1;
+    }
+    return out.join(', ');
+  }
+  function filterLabel(f) {
+    if (f.mode === 'all') return 'Semua bulan';
+    if (f.mode === 'months') return compressMonths(f.months) + ' (' + f.months.length + ' bulan)';
+    return f.from.d + ' ' + MONTH_LIST[f.from.m - 1].s + ' → ' + f.to.d + ' ' + MONTH_LIST[f.to.m - 1].s;
+  }
+
+  function renderPeriod() {
+    document.querySelectorAll('#presetChips .pchip').forEach(b => b.classList.toggle('active', b.dataset.k === period.preset));
+    document.getElementById('customPanel').classList.toggle('active', period.preset === 'custom');
+    document.getElementById('tabMonths').classList.toggle('active', period.tab === 'months');
+    document.getElementById('tabRange').classList.toggle('active', period.tab === 'range');
+    document.getElementById('paneMonths').style.display = period.tab === 'months' ? 'block' : 'none';
+    document.getElementById('paneRange').style.display = period.tab === 'range' ? 'block' : 'none';
+
+    document.querySelectorAll('#monthChips .mchip').forEach(b => b.classList.toggle('on', period.months.has(+b.dataset.n)));
+    document.getElementById('fromD').value = period.from.d || '';
+    document.getElementById('fromM').value = period.from.m || '';
+    document.getElementById('toD').value = period.to.d || '';
+    document.getElementById('toM').value = period.to.m || '';
+
+    const sum = document.getElementById('periodSummary');
+    if (!filterValid()) {
+      sum.className = 'psum warn';
+      sum.textContent = getFilter().mode === 'range'
+        ? '⚠ Lengkapi tanggal & bulan pada "Dari" dan "Sampai".'
+        : '⚠ Pilih minimal satu bulan.';
+    } else {
+      sum.className = 'psum';
+      sum.textContent = '◉ Akan dianalisis: ' + filterLabel(getFilter());
+    }
+    refreshRunBtn();
+  }
+
+  function refreshRunBtn() {
+    document.getElementById('searchBtn').disabled = !(storesReady && !analyzing && filterValid());
+  }
+
+  window.onload = function () { initPeriodControls(); renderPeriod(); loadStores(false); };
 
   function loadStores(force) {
     const sel = document.getElementById('storeSelect');
     const btn = document.getElementById('searchBtn');
     const ref = document.getElementById('refreshBtn');
+    storesReady = false;
     sel.disabled = true; btn.disabled = true; ref.disabled = true;
     sel.innerHTML = '<option value="">Memuat daftar store...</option>';
     google.script.run
@@ -335,7 +531,8 @@
           const o = document.createElement('option');
           o.value = s.id; o.textContent = s.storeName; sel.appendChild(o);
         });
-        sel.disabled = false; btn.disabled = false; ref.disabled = false;
+        sel.disabled = false; ref.disabled = false;
+        storesReady = true; refreshRunBtn();
       })
       .withFailureHandler(function (err) {
         sel.innerHTML = '<option value="">Gagal memuat store</option>';
@@ -361,31 +558,42 @@
     const fileId = sel.value;
     if (!fileId) { alert('Silakan pilih store terlebih dahulu.'); return; }
     const storeName = sel.options[sel.selectedIndex].text;
+    const filter = getFilter();
+    lastFilterLabel = filterLabel(filter);
     document.getElementById('emptyState').style.display = 'none';
     document.getElementById('dashboardContent').style.display = 'none';
     document.getElementById('loaderState').style.display = 'block';
-    document.getElementById('searchBtn').disabled = true;
+    analyzing = true; refreshRunBtn();
 
     google.script.run
       .withSuccessHandler(function (res) {
         document.getElementById('loaderState').style.display = 'none';
-        document.getElementById('searchBtn').disabled = false;
-        currentData = Object.assign({ storeName: storeName }, res);
+        analyzing = false; refreshRunBtn();
+        currentData = Object.assign({ storeName: storeName, filterLabel: lastFilterLabel }, res);
         selectedMonthFilter = 'ALL';
         renderDashboard();
       })
       .withFailureHandler(function (err) {
         document.getElementById('loaderState').style.display = 'none';
-        document.getElementById('searchBtn').disabled = false;
+        analyzing = false; refreshRunBtn();
         document.getElementById('emptyState').style.display = 'block';
         alert('Gagal menganalisis store: ' + err.message);
       })
-      .analyzeStoreExpenses(fileId);
+      .analyzeStoreExpenses(fileId, filter);
   }
 
   function renderDashboard() {
     document.getElementById('dashboardContent').style.display = 'block';
-    document.getElementById('activeStoreBadge').textContent = '● STORE: ' + currentData.storeName;
+    document.getElementById('activeStoreBadge').textContent =
+      '● STORE: ' + currentData.storeName + '  |  PERIODE: ' + currentData.filterLabel;
+
+    const nt = document.getElementById('notice');
+    if (currentData.skippedSheets && currentData.skippedSheets.length) {
+      nt.style.display = 'block';
+      nt.textContent = '⚠ Tab dilewati karena bulannya tidak terdeteksi: ' + currentData.skippedSheets.join(', ');
+    } else {
+      nt.style.display = 'none';
+    }
 
     const mf = document.getElementById('monthFilter');
     mf.innerHTML = '<option value="ALL">Semua Bulan (' + currentData.months.length + ')</option>';

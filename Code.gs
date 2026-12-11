@@ -21,7 +21,7 @@ const EXCLUDED_SHEETS = ["opening", "rekap", "summary", "master", "template", "d
 
 function doGet() {
   return HtmlService.createHtmlOutputFromFile("Index")
-    .setTitle("Cost & Petty Cash Analyzer — Jus Antara")
+    .setTitle("PAC — Petty cash Analytics & Control")
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
     .addMetaTag("viewport", "width=device-width, initial-scale=1");
 }
@@ -106,6 +106,76 @@ function parseNumber(val) {
 }
 
 /**
+ * Ambil HARI saja dari teks tanggal (dd/mm/yyyy, dd-mm-yyyy, dd.mm.yyyy, "1 Jan").
+ * Bulan & tahun sengaja tidak dipakai: bulan mengikuti nama tab, tahun sering salah ketik.
+ */
+function parseDay(text) {
+  const m = String(text || "").match(/^\s*(\d{1,2})(?=[\/\-.\s]|$)/);
+  if (!m) return null;
+  const d = parseInt(m[1], 10);
+  return d >= 1 && d <= 31 ? d : null;
+}
+
+/* =====================  FILTER PERIODE  ===================== */
+
+/**
+ * Rapikan & validasi filter dari UI.
+ * mode "all"    -> semua tab bulan
+ * mode "months" -> hanya bulan tertentu: { months: [1,2,3] }
+ * mode "range"  -> rentang tanggal tanpa tahun: { from:{m,d}, to:{m,d} } (boleh lintas tahun, mis. 20 Nov -> 10 Feb)
+ */
+function normalizeFilter(f) {
+  const out = { mode: "all", months: [], from: null, to: null };
+  if (!f || typeof f !== "object" || f.mode === "all") return out;
+
+  if (f.mode === "months") {
+    const list = Array.isArray(f.months) ? f.months.map(Number).filter(n => n >= 1 && n <= 12) : [];
+    const uniq = Array.from(new Set(list)).sort((a, b) => a - b);
+    if (uniq.length === 0) throw new Error("Pilih minimal satu bulan.");
+    if (uniq.length === 12) return out;
+    out.mode = "months";
+    out.months = uniq;
+    return out;
+  }
+
+  if (f.mode === "range" && f.from && f.to) {
+    const fm = Number(f.from.m), fd = Number(f.from.d);
+    const tm = Number(f.to.m), td = Number(f.to.d);
+    const ok = [fm, tm].every(n => n >= 1 && n <= 12) && [fd, td].every(n => n >= 1 && n <= 31);
+    if (!ok) throw new Error("Rentang tanggal tidak valid.");
+    out.mode = "range";
+    out.from = { m: fm, d: fd };
+    out.to = { m: tm, d: td };
+    return out;
+  }
+
+  throw new Error("Filter periode tidak dikenali.");
+}
+
+function rangeKeys(f) {
+  return { fk: f.from.m * 100 + f.from.d, tk: f.to.m * 100 + f.to.d };
+}
+
+/** Apakah (bulan, hari) masuk rentang? Mendukung rentang yang melewati pergantian tahun. */
+function inRange(m, d, f) {
+  const key = m * 100 + d;
+  const k = rangeKeys(f);
+  return k.fk <= k.tk ? (key >= k.fk && key <= k.tk) : (key >= k.fk || key <= k.tk);
+}
+
+/** Level sheet: apakah bulan ini boleh dibaca sama sekali? */
+function monthAllowed(num, f) {
+  if (f.mode === "all") return true;
+  if (num === 99) return false; // bulan tidak terdeteksi, tidak bisa dicocokkan
+  if (f.mode === "months") return f.months.indexOf(num) !== -1;
+
+  const k = rangeKeys(f);
+  return k.fk <= k.tk
+    ? (num >= f.from.m && num <= f.to.m)
+    : (num >= f.from.m || num <= f.to.m);
+}
+
+/**
  * Pembersihan & ekstraksi kata inti universal untuk semua jenis barang/item
  */
 function extractCoreItem(rawRincian) {
@@ -171,12 +241,16 @@ function calcSimilarity(a, b) {
 }
 
 /**
- * Membaca & menganalisis seluruh sheet bulan pada file Store terpilih
+ * Membaca & menganalisis sheet bulan pada file Store terpilih.
+ * @param {string} fileId
+ * @param {Object} [filterInput] filter periode dari UI (lihat normalizeFilter). Kosong = semua bulan.
  */
-function analyzeStoreExpenses(fileId) {
+function analyzeStoreExpenses(fileId, filterInput) {
+  const flt = normalizeFilter(filterInput);
   const ss = SpreadsheetApp.openById(fileId);
   const sheets = ss.getSheets();
   const monthlyResults = [];
+  const skippedSheets = [];
 
   for (const sheet of sheets) {
     if (sheet.isSheetHidden()) continue;
@@ -186,6 +260,10 @@ function analyzeStoreExpenses(fileId) {
     if (EXCLUDED_SHEETS.some(ex => lowerSheetName === ex || lowerSheetName.includes(ex))) {
       continue;
     }
+
+    // Cek cepat dari nama tab: kalau bulannya jelas & di luar periode, tab tidak perlu dibaca (lebih hemat waktu)
+    const preInfo = detectMonthInfo(rawSheetName, "", "");
+    if (preInfo.num !== 99 && !monthAllowed(preInfo.num, flt)) continue;
 
     const lastRow = sheet.getLastRow();
     const lastCol = sheet.getLastColumn();
@@ -244,7 +322,7 @@ function analyzeStoreExpenses(fileId) {
     const bannerText = displayValues.slice(0, headerRowIdx).flat().join(" ");
     let sampleDateText = "";
     let lastValidDate = "";
-    const expenses = [];
+    let expenses = [];
 
     for (let r = headerRowIdx + 1; r < displayValues.length; r++) {
       const dispRow = displayValues[r];
@@ -306,6 +384,23 @@ function analyzeStoreExpenses(fileId) {
     }
 
     const monthInfo = detectMonthInfo(rawSheetName, bannerText, sampleDateText);
+
+    // Filter level sheet (final, setelah bulan terdeteksi dari banner/tanggal bila nama tab tidak jelas)
+    if (!monthAllowed(monthInfo.num, flt)) {
+      if (monthInfo.num === 99) skippedSheets.push(rawSheetName);
+      continue;
+    }
+
+    // Filter level baris: rentang tanggal (hari saja; bulan mengikuti tab)
+    if (flt.mode === "range") {
+      const wholeMonthInside = inRange(monthInfo.num, 1, flt) && inRange(monthInfo.num, 31, flt);
+      expenses = expenses.filter(e => {
+        const day = parseDay(e.tanggal);
+        if (day === null) return wholeMonthInside; // tanggal tak terbaca: ikut hanya jika seluruh bulan di dalam rentang
+        return inRange(monthInfo.num, day, flt);
+      });
+    }
+
     const totalPengeluaran = expenses.reduce((sum, item) => sum + item.total, 0);
 
     // Akumulasi Universal untuk Semua Barang/Item yang Sama atau Satu Kelompok
@@ -397,6 +492,8 @@ function analyzeStoreExpenses(fileId) {
     activeMonthCount: activeMonths.length,
     peakMonth: peakMonth,
     highestGroupedItem: highestGroupedItem,
-    months: monthlyResults
+    months: monthlyResults,
+    filter: flt,
+    skippedSheets: skippedSheets
   };
 }
