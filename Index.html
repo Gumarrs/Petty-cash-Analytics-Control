@@ -158,6 +158,8 @@
     .col:hover .bf { background: repeating-linear-gradient(0deg, var(--amber) 0 4px, #b98308 4px 5px); box-shadow: 0 0 12px -3px var(--amber); }
     .col .bf.zero { background: var(--line); box-shadow:none; height:4px !important; }
     .col .bl { margin-top:7px; font-size:11px; font-weight:700; color: var(--text-dim); }
+    .col .bm { font-size:9.5px; color: var(--cyan); min-height:12px; margin-top:1px; white-space:nowrap; }
+    .chart { padding-bottom: 2px; }
 
     /* ---------- MONTH CARD ---------- */
     .months { display:grid; grid-template-columns: repeat(2,1fr); gap:16px; }
@@ -334,7 +336,7 @@
         </section>
 
         <section class="panel">
-          <div class="panel-h"><b>▮ Tren Pengeluaran per Bulan</b><span>klik batang untuk lompat ke bulan</span></div>
+          <div class="panel-h"><b id="chartTitle">▮ Tren Pengeluaran per Bulan</b><span id="chartHint">klik batang untuk lompat ke bulan</span></div>
           <div class="chart" id="barChart"></div>
         </section>
 
@@ -628,22 +630,82 @@
     renderMonthCards();
   }
 
+  function daysInMonth(m) { return [31,29,31,30,31,30,31,31,30,31,30,31][m - 1]; }
+
+  // Deret harian untuk filter rentang tanggal (bulan dari tab, hari dari kolom Tanggal)
+  function buildDailySeries(f) {
+    const sum = {}, monthIdx = {};
+    let unread = 0;
+    currentData.months.forEach((mo, idx) => {
+      if (mo.monthNum > 12) return;
+      monthIdx[mo.monthNum] = idx;
+      mo.allExpenses.forEach(e => {
+        const d = dayOf(e.tanggal);
+        if (d === null) { unread++; return; }
+        const k = mo.monthNum * 100 + d;
+        sum[k] = (sum[k] || 0) + e.total;
+      });
+    });
+    const series = [];
+    const endKey = f.to.m * 100 + f.to.d;
+    let m = f.from.m, d = f.from.d;
+    for (let guard = 0; guard < 400; guard++) {
+      if (d <= daysInMonth(m)) series.push({ m: m, d: d, total: sum[m * 100 + d] || 0, idx: monthIdx[m] });
+      if (m * 100 + d === endKey) break;
+      d++;
+      if (d > 31) { d = 1; m = (m % 12) + 1; }
+    }
+    return { series: series, unread: unread };
+  }
+
   function renderChart() {
     const chart = document.getElementById('barChart');
+    const titleEl = document.getElementById('chartTitle');
+    const hintEl = document.getElementById('chartHint');
     chart.innerHTML = '';
-    const maxVal = Math.max.apply(null, currentData.months.map(m => m.totalPengeluaran).concat([1]));
-    currentData.months.forEach((m, idx) => {
-      const pct = Math.round((m.totalPengeluaran / maxVal) * 100);
+    const f = currentData.filter;
+    const daily = f && f.mode === 'range' && f.from && f.to;
+
+    let items;
+    if (daily) {
+      const r = buildDailySeries(f);
+      const many = r.series.length > 20;
+      titleEl.textContent = '▮ Tren Pengeluaran per Tanggal';
+      hintEl.textContent = 'klik batang untuk lompat ke bulan' + (many ? ' · arahkan kursor untuk nominal' : '') +
+        (r.unread ? ' · ' + r.unread + ' transaksi tanpa tanggal terbaca tidak ikut grafik' : '');
+      items = r.series.map((p, i) => ({
+        val: p.total,
+        idx: p.idx,
+        label: String(p.d),
+        sub: (i === 0 || p.d === 1) ? MONTH_LIST[p.m - 1].s : '',
+        tip: p.d + ' ' + MONTH_LIST[p.m - 1].s + ' · ' + formatRp(p.total),
+        many: many
+      }));
+    } else {
+      titleEl.textContent = '▮ Tren Pengeluaran per Bulan';
+      hintEl.textContent = 'klik batang untuk lompat ke bulan';
+      items = currentData.months.map((m, idx) => ({
+        val: m.totalPengeluaran, idx: idx, label: m.monthShort, sub: '',
+        tip: m.monthLabel + ' · ' + formatRp(m.totalPengeluaran), many: false
+      }));
+    }
+
+    const maxVal = Math.max.apply(null, items.map(x => x.val).concat([1]));
+    items.forEach(it => {
+      const pct = Math.round((it.val / maxVal) * 100);
       const col = document.createElement('div');
       col.className = 'col';
+      col.title = it.tip;
+      if (daily) col.style.minWidth = it.many ? '20px' : '34px';
       col.onclick = function () {
-        const t = document.getElementById('month-card-' + idx);
+        const t = document.getElementById('month-card-' + it.idx);
         if (t) t.scrollIntoView({ behavior: 'smooth', block: 'center' });
       };
       col.innerHTML =
-        '<div class="bv">' + formatShortRp(m.totalPengeluaran) + '</div>' +
-        '<div class="bf ' + (m.totalPengeluaran === 0 ? 'zero' : '') + '" style="height:' + Math.max(pct, 6) + '%"></div>' +
-        '<div class="bl">' + escapeHtml(m.monthShort) + '</div>';
+        '<div class="bv">' + (it.many ? '' : formatShortRp(it.val)) + '</div>' +
+        '<div class="bf ' + (it.val === 0 ? 'zero' : '') + '" style="height:' + Math.max(pct, 6) + '%"></div>' +
+        '<div class="bl">' + escapeHtml(it.label) + '</div>' +
+        (daily ? '<div class="bm">' + escapeHtml(it.sub) + '</div>' : '');
       chart.appendChild(col);
     });
   }
