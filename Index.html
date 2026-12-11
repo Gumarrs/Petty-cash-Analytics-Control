@@ -665,6 +665,7 @@
     chart.innerHTML = '';
     const f = currentData.filter;
     const daily = f && f.mode === 'range' && f.from && f.to;
+    const weekly = !daily && f && f.mode === 'months' && f.months && f.months.length === 1;
 
     let items;
     if (daily) {
@@ -680,6 +681,31 @@
         sub: (i === 0 || p.d === 1) ? MONTH_LIST[p.m - 1].s : '',
         tip: p.d + ' ' + MONTH_LIST[p.m - 1].s + ' · ' + formatRp(p.total),
         many: many
+      }));
+    } else if (weekly) {
+      const mn = f.months[0];
+      const mIdx = currentData.months.findIndex(x => x.monthNum === mn);
+      const mo = mIdx >= 0 ? currentData.months[mIdx] : null;
+      const dim = daysInMonth(mn);
+      const mname = MONTH_LIST[mn - 1].s;
+      const buckets = [];
+      for (let w = 0; w < 5; w++) {
+        const st = w * 7 + 1;
+        if (st > dim) break;
+        buckets.push({ w: w + 1, st: st, en: Math.min(st + 6, dim), total: 0 });
+      }
+      let unreadW = 0;
+      if (mo) mo.allExpenses.forEach(x => {
+        const d = dayOf(x.tanggal);
+        if (d === null) { unreadW++; return; }
+        buckets[Math.min(Math.floor((d - 1) / 7), buckets.length - 1)].total += x.total;
+      });
+      titleEl.textContent = '▮ Tren Pengeluaran per Minggu · ' + (mo ? mo.monthLabel : mname);
+      hintEl.textContent = 'minggu = blok 7 hari (1–7, 8–14, …) · klik batang untuk lompat ke bulan' +
+        (unreadW ? ' · ' + unreadW + ' transaksi tanpa tanggal terbaca tidak ikut grafik' : '');
+      items = buckets.map(b => ({
+        val: b.total, idx: mIdx, label: 'Minggu ' + b.w, sub: b.st + '–' + b.en + ' ' + mname,
+        tip: 'Minggu ' + b.w + ' (' + b.st + '–' + b.en + ' ' + mname + ') · ' + formatRp(b.total), many: false
       }));
     } else {
       titleEl.textContent = '▮ Tren Pengeluaran per Bulan';
@@ -697,6 +723,7 @@
       col.className = 'col';
       col.title = it.tip;
       if (daily) col.style.minWidth = it.many ? '20px' : '34px';
+      if (weekly) col.style.minWidth = '84px';
       col.onclick = function () {
         const t = document.getElementById('month-card-' + it.idx);
         if (t) t.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -705,7 +732,7 @@
         '<div class="bv">' + (it.many ? '' : formatShortRp(it.val)) + '</div>' +
         '<div class="bf ' + (it.val === 0 ? 'zero' : '') + '" style="height:' + Math.max(pct, 6) + '%"></div>' +
         '<div class="bl">' + escapeHtml(it.label) + '</div>' +
-        (daily ? '<div class="bm">' + escapeHtml(it.sub) + '</div>' : '');
+        ((daily || weekly) ? '<div class="bm">' + escapeHtml(it.sub) + '</div>' : '');
       chart.appendChild(col);
     });
   }
