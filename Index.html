@@ -21,7 +21,6 @@
       --primary-soft: #f0fdfa;
       --primary-border: #99f6e4;
       --danger: #be123c;
-      --danger-soft: #fff1f2;
       --gold-bg: #fef3c7;
       --gold-text: #b45309;
       --silver-bg: #f1f5f9;
@@ -47,7 +46,6 @@
       -webkit-font-smoothing: antialiased;
     }
 
-    /* Top Navbar */
     .topbar {
       background: var(--surface);
       border-bottom: 1px solid var(--border);
@@ -107,7 +105,6 @@
       padding: 24px;
     }
 
-    /* Search & Filter Panel */
     .control-panel {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -251,7 +248,6 @@
       border-radius: 99px;
     }
 
-    /* Empty & Loading States */
     .state-box {
       background: var(--surface);
       border: 1px dashed var(--border-strong);
@@ -286,7 +282,6 @@
 
     @keyframes spin { to { transform: rotate(360deg); } }
 
-    /* KPI Summary Cards */
     .kpi-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
@@ -343,7 +338,6 @@
       color: #cbd5e1;
     }
 
-    /* Monthly Trend Chart */
     .chart-card {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -422,7 +416,6 @@
       color: var(--text-main);
     }
 
-    /* Monthly Cards Grid */
     .month-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
@@ -507,7 +500,6 @@
       font-variant-numeric: tabular-nums;
     }
 
-    /* Top 3 Item List */
     .top-list {
       display: flex;
       flex-direction: column;
@@ -585,7 +577,7 @@
       margin-top: 6px;
       font-size: 11px;
       color: var(--text-secondary);
-      line-height: 1.5;
+      line-height: 1.55;
       background: #fff;
       padding: 6px 10px;
       border-radius: 6px;
@@ -633,7 +625,6 @@
       text-decoration: underline;
     }
 
-    /* Modal Semua Transaksi */
     .modal-backdrop {
       display: none;
       position: fixed;
@@ -713,7 +704,7 @@
         <div class="brand-icon">JA</div>
         <div class="brand-text">
           <h1>Monitoring Pengeluaran Cash Store</h1>
-          <p>Rekap Otomatis Bulanan & Top 3 Pengeluaran Terbesar</p>
+          <p>Akumulasi Kelompok Barang Bulanan & Top 3 Pengeluaran Terbesar</p>
         </div>
       </div>
       <div class="hint-pill">Filter Otomatis: Mengecualikan Cash, Setoran & Selisih Kasir</div>
@@ -721,7 +712,6 @@
   </header>
 
   <main class="container">
-    <!-- Control Panel -->
     <section class="control-panel">
       <div class="search-row">
         <div class="field-group grow">
@@ -749,14 +739,13 @@
 
       <div class="toolbar-bottom">
         <div class="segmented">
-          <button id="btnModeTx" class="seg-btn active" onclick="setMode('tx')">Top 3 Transaksi Terbesar</button>
-          <button id="btnModeGroup" class="seg-btn" onclick="setMode('group')">Top 3 Akumulasi Item</button>
+          <button id="btnModeGroup" class="seg-btn active" onclick="setMode('group')">Top 3 Akumulasi Item</button>
+          <button id="btnModeTx" class="seg-btn" onclick="setMode('tx')">Top 3 Per Transaksi Tunggal</button>
         </div>
         <div id="activeStoreBadge" style="font-size:13px; font-weight:600; color:var(--text-secondary);"></div>
       </div>
     </section>
 
-    <!-- Initial / Loading State -->
     <div id="emptyState" class="state-box">
       <div class="state-icon">📊</div>
       <h3 style="margin:0 0 6px 0; color:var(--text-main);">Pilih Store untuk Memulai Analisis</h3>
@@ -766,12 +755,10 @@
     <div id="loaderState" class="state-box" style="display:none;">
       <div class="spinner"></div>
       <h3 style="margin:0 0 6px 0; color:var(--text-main);">Memindai Seluruh Sheet Bulan...</h3>
-      <p style="margin:0; font-size:13px;">Menormalisasi nama bulan, menyaring Setoran/Cash, dan menyusun peringkat Top 3.</p>
+      <p style="margin:0; font-size:13px;">Mengelompokkan barang sejenis, menyaring Setoran/Cash, dan menyusun peringkat Top 3.</p>
     </div>
 
-    <!-- Dashboard Output -->
     <div id="dashboardContent" style="display:none;">
-      <!-- KPI Cards -->
       <section class="kpi-grid">
         <div class="kpi-card highlight">
           <div class="kpi-label">Total Pengeluaran Store</div>
@@ -792,13 +779,12 @@
         </div>
 
         <div class="kpi-card">
-          <div class="kpi-label">Transaksi Tunggal Terbesar</div>
+          <div class="kpi-label">Akumulasi Item Terbesar / Bln</div>
           <div class="kpi-value" id="kpiMaxTx">Rp 0</div>
           <div class="kpi-sub" id="kpiMaxTxDesc">-</div>
         </div>
       </section>
 
-      <!-- Bar Chart -->
       <section class="chart-card">
         <div class="chart-header">
           <div class="chart-title">Tren Total Pengeluaran per Bulan</div>
@@ -807,12 +793,10 @@
         <div class="bar-chart" id="barChart"></div>
       </section>
 
-      <!-- Monthly Cards -->
       <section class="month-grid" id="monthGrid"></section>
     </div>
   </main>
 
-  <!-- Modal Detail Semua Transaksi Bulan -->
   <div id="detailModal" class="modal-backdrop" onclick="closeModal(event)">
     <div class="modal-card" onclick="event.stopPropagation()">
       <div class="modal-head">
@@ -842,7 +826,7 @@
 
   <script>
     let currentData = null;
-    let rankMode = 'tx';
+    let rankMode = 'group';
     let selectedMonthFilter = 'ALL';
 
     function formatRp(num) {
@@ -901,8 +885,8 @@
 
     function setMode(mode) {
       rankMode = mode;
-      document.getElementById('btnModeTx').classList.toggle('active', mode === 'tx');
       document.getElementById('btnModeGroup').classList.toggle('active', mode === 'group');
+      document.getElementById('btnModeTx').classList.toggle('active', mode === 'tx');
       if (currentData) renderMonthCards();
     }
 
@@ -946,7 +930,6 @@
       document.getElementById('dashboardContent').style.display = 'block';
       document.getElementById('activeStoreBadge').textContent = 'Store aktif: ' + currentData.storeName;
 
-      // Populate Month Filter
       const mFilter = document.getElementById('monthFilter');
       mFilter.innerHTML = '<option value="ALL">Semua Bulan (' + currentData.months.length + ')</option>';
       currentData.months.forEach((m, idx) => {
@@ -957,7 +940,6 @@
       });
       document.getElementById('monthFilterWrap').style.display = 'flex';
 
-      // Render KPI
       document.getElementById('kpiGrandTotal').textContent = formatRp(currentData.grandTotal);
       document.getElementById('kpiMonthCount').textContent = currentData.activeMonthCount + ' bulan memiliki pengeluaran';
       document.getElementById('kpiAvgMonthly').textContent = formatRp(currentData.avgMonthly);
@@ -970,10 +952,10 @@
         document.getElementById('kpiPeakMonthVal').textContent = 'Rp 0';
       }
 
-      if (currentData.highestSingleTx) {
-        document.getElementById('kpiMaxTx').textContent = formatRp(currentData.highestSingleTx.total);
+      if (currentData.highestGroupedItem) {
+        document.getElementById('kpiMaxTx').textContent = formatRp(currentData.highestGroupedItem.total);
         document.getElementById('kpiMaxTxDesc').textContent =
-          currentData.highestSingleTx.rincian + ' • ' + currentData.highestSingleTx.tanggal;
+          currentData.highestGroupedItem.rincian + ' (' + currentData.highestGroupedItem.frekuensi + 'x • ' + currentData.highestGroupedItem.monthLabel + ')';
       } else {
         document.getElementById('kpiMaxTx').textContent = 'Rp 0';
         document.getElementById('kpiMaxTxDesc').textContent = '-';
@@ -1015,7 +997,7 @@
         .filter(m => selectedMonthFilter === 'ALL' || String(m.origIdx) === selectedMonthFilter);
 
       monthsToShow.forEach(m => {
-        const items = rankMode === 'tx' ? m.top3Transactions : m.top3Grouped;
+        const items = rankMode === 'group' ? m.top3Grouped : m.top3Transactions;
         let listHtml = '';
 
         if (!items || items.length === 0) {
@@ -1025,27 +1007,17 @@
             const rankNum = i + 1;
             const sharePct = m.totalPengeluaran > 0 ? Math.round((item.total / m.totalPengeluaran) * 100) : 0;
 
-            if (rankMode === 'tx') {
-              listHtml += `
-                <div class="top-item">
-                  <div class="rank-pill rank-${rankNum}">#${rankNum}</div>
-                  <div class="item-body">
-                    <div class="item-title">${escapeHtml(item.rincian)}</div>
-                    <div class="item-tags">
-                      <span class="tag date">📅 ${escapeHtml(item.tanggal)}</span>
-                      <span class="tag qty">Qty: ${item.qty}</span>
-                      ${item.ket !== '-' ? `<span class="tag">Ket: ${escapeHtml(item.ket)}</span>` : ''}
-                    </div>
-                  </div>
-                  <div class="item-amount">
-                    <strong>${formatRp(item.total)}</strong>
-                    <small>${sharePct}% dari total</small>
-                  </div>
-                </div>
-              `;
-            } else {
+            if (rankMode === 'group') {
               const datesDetail = item.details
-                .map(d => `• <strong>${escapeHtml(d.tanggal)}</strong>: ${formatRp(d.total)} (Qty ${d.qty}${d.ket !== '-' ? ', ' + escapeHtml(d.ket) : ''})`)
+                .map(d => {
+                  const extra = [];
+                  if (d.originalName && d.originalName.toLowerCase() !== item.rincian.toLowerCase()) {
+                    extra.push(escapeHtml(d.originalName));
+                  }
+                  if (d.ket !== '-') extra.push(escapeHtml(d.ket));
+                  const infoText = extra.length > 0 ? ' — ' + extra.join(' | ') : '';
+                  return `• <strong>${escapeHtml(d.tanggal)}</strong>: ${formatRp(d.total)} (Qty ${d.qty}${infoText})`;
+                })
                 .join('<br>');
 
               listHtml += `
@@ -1057,6 +1029,24 @@
                       <span class="tag qty">Total Qty: ${item.totalQty}</span>
                     </div>
                     <div class="group-dates">${datesDetail}</div>
+                  </div>
+                  <div class="item-amount">
+                    <strong>${formatRp(item.total)}</strong>
+                    <small>${sharePct}% dari total</small>
+                  </div>
+                </div>
+              `;
+            } else {
+              listHtml += `
+                <div class="top-item">
+                  <div class="rank-pill rank-${rankNum}">#${rankNum}</div>
+                  <div class="item-body">
+                    <div class="item-title">${escapeHtml(item.rincian)}</div>
+                    <div class="item-tags">
+                      <span class="tag date">📅 ${escapeHtml(item.tanggal)}</span>
+                      <span class="tag qty">Qty: ${item.qty}</span>
+                      ${item.ket !== '-' ? `<span class="tag">Ket: ${escapeHtml(item.ket)}</span>` : ''}
+                    </div>
                   </div>
                   <div class="item-amount">
                     <strong>${formatRp(item.total)}</strong>
@@ -1078,7 +1068,7 @@
                 <div class="month-num">${m.monthNum < 99 ? String(m.monthNum).padStart(2, '0') : '#'}</div>
                 <div>
                   <h2 class="month-title">${escapeHtml(m.monthLabel)}</h2>
-                  <div class="sheet-meta">Tab: "${escapeHtml(m.originalSheetName)}" • ${m.transactionCount} item pengeluaran</div>
+                  <div class="sheet-meta">Tab: "${escapeHtml(m.originalSheetName)}" • ${m.transactionCount} transaksi (${m.uniqueItemCount} kelompok)</div>
                 </div>
               </div>
               <div class="month-total-box">
@@ -1090,7 +1080,7 @@
           </div>
           <div class="card-footer">
             <span style="font-size:11px; color:var(--text-muted);">
-              ${rankMode === 'tx' ? 'Diurutkan dari transaksi tunggal terbesar' : 'Diurutkan dari akumulasi item terbesar'}
+              ${rankMode === 'group' ? 'Diurutkan dari akumulasi kelompok item terbesar' : 'Diurutkan dari transaksi tunggal terbesar'}
             </span>
             ${m.transactionCount > 0
               ? `<button class="link-btn" onclick="openMonthModal(${m.origIdx})">Lihat semua (${m.transactionCount}) →</button>`

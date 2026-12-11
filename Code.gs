@@ -1,5 +1,5 @@
 const FOLDER_ID = "16K8_7r8BsbgOkNKIP5BkfbwQzo757HsK";
-const CACHE_KEY_STORES = "JUS_ANTARA_STORE_LIST_V1";
+const CACHE_KEY_STORES = "JUS_ANTARA_STORE_LIST_V2";
 const CACHE_TTL_SECONDS = 900; // 15 menit
 
 const MONTH_DEFS = [
@@ -27,7 +27,7 @@ function doGet() {
 }
 
 /**
- * Mengambil daftar file dari folder Drive (dengan CacheService agar cepat)
+ * Mengambil daftar file dari folder Drive & mengekstrak nama store saja
  */
 function getStoreList(forceRefresh) {
   const cache = CacheService.getScriptCache();
@@ -69,7 +69,7 @@ function getStoreList(forceRefresh) {
 }
 
 /**
- * Deteksi nama & urutan bulan secara dinamis dari nama sheet, banner periode, atau tanggal baris
+ * Deteksi nama & urutan bulan secara dinamis dari nama sheet, judul periode, atau tanggal baris
  */
 function detectMonthInfo(sheetName, bannerText, sampleDateText) {
   const candidates = [sheetName, bannerText, sampleDateText];
@@ -106,14 +106,68 @@ function parseNumber(val) {
 }
 
 /**
- * Normalisasi kunci nama item untuk pengelompokan akumulasi tanpa merusak teks asli
+ * Pembersihan & ekstraksi kata inti universal untuk semua jenis barang/item
  */
-function normalizeItemKey(text) {
-  return String(text)
+function extractCoreItem(rawRincian) {
+  let text = String(rawRincian)
     .toLowerCase()
-    .replace(/^(pembelian|beli)\s+/i, "")
+    .replace(/fotocopy/g, "foto copy")
+    .replace(/\bcabe\b/g, "cabai")
+    .replace(/\bkresek\b/g, "plastik")
+    .replace(/\belpiji\b/g, "gas")
+    .replace(/\blpg\b/g, "gas");
+
+  // Hapus awalan kata kerja/transaksi & ukuran/satuan (1kg, 500gr, 2 dus, dll.)
+  text = text
+    .replace(/^(pembelian|beli|biaya|bayar|uang|keperluan|tambahan|isi\s+ulang|refill|service|servis|perbaikan)\s+/g, "")
+    .replace(/\b\d+([.,]\d+)?\s*(kg|gr|gram|ons|liter|ltr|ml|pcs|pack|pak|dus|box|ikat|bungkus|bks|bh|buah|roll|slop|galon|tabung|btl|botol|lembar|lbr|meter|m)\b/g, " ")
+    .replace(/[^a-z0-9\s]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+
+  if (!text) {
+    const fallback = String(rawRincian).trim();
+    return { key: fallback.toLowerCase(), displayName: fallback };
+  }
+
+  const tokens = text.split(" ");
+  const twoWordPrefixes = new Set([
+    "foto", "air", "buku", "kertas", "plastik", "sabun", "tisu",
+    "tissue", "kantong", "tali", "selang", "lampu", "kuas", "pisau", "es"
+  ]);
+
+  let coreKey = tokens[0];
+  if (tokens.length > 1 && twoWordPrefixes.has(tokens[0])) {
+    coreKey = tokens[0] + " " + tokens[1];
+  }
+
+  const displayName = coreKey.replace(/\b\w/g, c => c.toUpperCase());
+  return { key: coreKey, displayName: displayName };
+}
+
+/**
+ * Hitung kemiripan dua string (0.0 - 1.0) untuk menangkap typo ringan antarbaris
+ */
+function calcSimilarity(a, b) {
+  if (a === b) return 1;
+  if (!a || !b) return 0;
+  if (a.startsWith(b) || b.startsWith(a)) return 0.9;
+
+  const matrix = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 0; j <= b.length; j++) matrix[0][j] = j;
+
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      matrix[i][j] = Math.min(
+        matrix[i - 1][j] + 1,
+        matrix[i][j - 1] + 1,
+        matrix[i - 1][j - 1] + cost
+      );
+    }
+  }
+  const maxLen = Math.max(a.length, b.length);
+  return 1 - matrix[a.length][b.length] / maxLen;
 }
 
 /**
@@ -254,38 +308,47 @@ function analyzeStoreExpenses(fileId) {
     const monthInfo = detectMonthInfo(rawSheetName, bannerText, sampleDateText);
     const totalPengeluaran = expenses.reduce((sum, item) => sum + item.total, 0);
 
-    // Top 3 Per Transaksi Terbesar
-    const sortedTx = [...expenses].sort((a, b) => b.total - a.total);
-    const top3Transactions = sortedTx.slice(0, 3);
+    // Akumulasi Universal untuk Semua Barang/Item yang Sama atau Satu Kelompok
+    const groupedList = [];
 
-    // Top 3 Akumulasi Item
-    const groupedMap = {};
     expenses.forEach(item => {
-      const key = normalizeItemKey(item.rincian);
-      if (!groupedMap[key]) {
-        groupedMap[key] = {
-          rincian: item.rincian,
+      const core = extractCoreItem(item.rincian);
+
+      let targetGroup = groupedList.find(
+        g => g.key === core.key || calcSimilarity(g.key, core.key) >= 0.82
+      );
+
+      if (!targetGroup) {
+        targetGroup = {
+          key: core.key,
+          rincian: core.displayName,
           kategori: item.kategori,
           total: 0,
           totalQty: 0,
           frekuensi: 0,
           details: []
         };
+        groupedList.push(targetGroup);
       }
-      groupedMap[key].total += item.total;
-      groupedMap[key].totalQty += item.qty;
-      groupedMap[key].frekuensi += 1;
-      groupedMap[key].details.push({
+
+      targetGroup.total += item.total;
+      targetGroup.totalQty += item.qty;
+      targetGroup.frekuensi += 1;
+      targetGroup.details.push({
         tanggal: item.tanggal,
+        originalName: item.rincian,
         ket: item.ket,
         qty: item.qty,
         total: item.total
       });
     });
 
-    const top3Grouped = Object.values(groupedMap)
-      .sort((a, b) => b.total - a.total)
-      .slice(0, 3);
+    const allGroupedSorted = groupedList.sort((a, b) => b.total - a.total);
+    const top3Grouped = allGroupedSorted.slice(0, 3);
+
+    // Per Transaksi Tunggal (Opsi Sekunder)
+    const sortedTx = [...expenses].sort((a, b) => b.total - a.total);
+    const top3Transactions = sortedTx.slice(0, 3);
 
     monthlyResults.push({
       monthNum: monthInfo.num,
@@ -293,9 +356,10 @@ function analyzeStoreExpenses(fileId) {
       monthShort: monthInfo.short,
       originalSheetName: rawSheetName,
       transactionCount: expenses.length,
+      uniqueItemCount: allGroupedSorted.length,
       totalPengeluaran: totalPengeluaran,
-      top3Transactions: top3Transactions,
       top3Grouped: top3Grouped,
+      top3Transactions: top3Transactions,
       allExpenses: sortedTx
     });
   }
@@ -307,22 +371,20 @@ function analyzeStoreExpenses(fileId) {
   const avgMonthly = activeMonths.length > 0 ? grandTotal / activeMonths.length : 0;
 
   let peakMonth = null;
-  let highestSingleTx = null;
+  let highestGroupedItem = null;
 
   monthlyResults.forEach(m => {
-    if (!peakMonth || m.totalPengeluaran > peakMonth.totalPengeluaran) {
-      if (m.totalPengeluaran > 0) {
-        peakMonth = { label: m.monthLabel, total: m.totalPengeluaran };
-      }
+    if (m.totalPengeluaran > 0 && (!peakMonth || m.totalPengeluaran > peakMonth.total)) {
+      peakMonth = { label: m.monthLabel, total: m.totalPengeluaran };
     }
-    if (m.top3Transactions && m.top3Transactions.length > 0) {
-      const topItem = m.top3Transactions[0];
-      if (!highestSingleTx || topItem.total > highestSingleTx.total) {
-        highestSingleTx = {
-          rincian: topItem.rincian,
-          tanggal: topItem.tanggal,
+    if (m.top3Grouped && m.top3Grouped.length > 0) {
+      const topGrp = m.top3Grouped[0];
+      if (!highestGroupedItem || topGrp.total > highestGroupedItem.total) {
+        highestGroupedItem = {
+          rincian: topGrp.rincian,
+          frekuensi: topGrp.frekuensi,
           monthLabel: m.monthLabel,
-          total: topItem.total
+          total: topGrp.total
         };
       }
     }
@@ -334,7 +396,7 @@ function analyzeStoreExpenses(fileId) {
     avgMonthly: avgMonthly,
     activeMonthCount: activeMonths.length,
     peakMonth: peakMonth,
-    highestSingleTx: highestSingleTx,
+    highestGroupedItem: highestGroupedItem,
     months: monthlyResults
   };
 }
