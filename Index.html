@@ -1,0 +1,1139 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <title>Analisis Pengeluaran Store — Jus Antara</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-subtle: #f1f5f9;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text-main: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --primary: #0f766e;
+      --primary-hover: #115e59;
+      --primary-soft: #f0fdfa;
+      --primary-border: #99f6e4;
+      --danger: #be123c;
+      --danger-soft: #fff1f2;
+      --gold-bg: #fef3c7;
+      --gold-text: #b45309;
+      --silver-bg: #f1f5f9;
+      --silver-text: #334155;
+      --bronze-bg: #ffedd5;
+      --bronze-text: #c2410c;
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-md: 0 4px 16px -2px rgba(15, 23, 42, 0.07);
+    }
+
+    * {
+      box-sizing: border-box;
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text-main);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Top Navbar */
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 24px;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+
+    .topbar-inner {
+      max-width: 1240px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #0f766e, #14b8a6);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 16px;
+      box-shadow: 0 4px 10px rgba(15, 118, 110, 0.25);
+    }
+
+    .brand-text h1 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--text-main);
+    }
+
+    .brand-text p {
+      margin: 2px 0 0 0;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .container {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    /* Search & Filter Panel */
+    .control-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 20px 24px;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 24px;
+    }
+
+    .search-row {
+      display: flex;
+      gap: 12px;
+      align-items: flex-end;
+      flex-wrap: wrap;
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field-group.grow {
+      flex: 1;
+      min-width: 260px;
+    }
+
+    .field-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    select {
+      height: 44px;
+      padding: 0 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: #fff;
+      color: var(--text-main);
+      font-size: 14px;
+      font-weight: 600;
+      outline: none;
+      transition: 0.15s;
+      cursor: pointer;
+    }
+
+    select:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
+    }
+
+    .btn {
+      height: 44px;
+      padding: 0 22px;
+      border-radius: var(--radius-sm);
+      border: none;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: all 0.15s ease;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+      box-shadow: 0 2px 6px rgba(15, 118, 110, 0.25);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+      transform: translateY(-1px);
+    }
+
+    .btn-ghost {
+      background: var(--surface-subtle);
+      color: var(--text-secondary);
+      border: 1px solid var(--border);
+      padding: 0 14px;
+    }
+
+    .btn-ghost:hover:not(:disabled) {
+      background: #e2e8f0;
+      color: var(--text-main);
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .toolbar-bottom {
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px dashed var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .segmented {
+      display: inline-flex;
+      background: var(--surface-subtle);
+      padding: 4px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+
+    .seg-btn {
+      border: none;
+      background: transparent;
+      padding: 7px 14px;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: 0.15s;
+    }
+
+    .seg-btn.active {
+      background: #fff;
+      color: var(--primary);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    }
+
+    .hint-pill {
+      font-size: 12px;
+      color: var(--text-muted);
+      background: var(--surface-subtle);
+      padding: 6px 12px;
+      border-radius: 99px;
+    }
+
+    /* Empty & Loading States */
+    .state-box {
+      background: var(--surface);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-lg);
+      padding: 56px 24px;
+      text-align: center;
+      color: var(--text-muted);
+    }
+
+    .state-icon {
+      width: 52px;
+      height: 52px;
+      margin: 0 auto 14px auto;
+      border-radius: 14px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+    }
+
+    .spinner {
+      width: 36px;
+      height: 36px;
+      border: 3px solid var(--border);
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      margin: 0 auto 14px auto;
+      animation: spin 0.75s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* KPI Summary Cards */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 18px 20px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .kpi-card.highlight {
+      background: linear-gradient(135deg, #0f172a, #1e293b);
+      color: #fff;
+      border: none;
+    }
+
+    .kpi-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .kpi-card.highlight .kpi-label {
+      color: #94a3b8;
+    }
+
+    .kpi-value {
+      font-size: 21px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .kpi-card.highlight .kpi-value {
+      color: #5eead4;
+    }
+
+    .kpi-sub {
+      margin-top: 6px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .kpi-card.highlight .kpi-sub {
+      color: #cbd5e1;
+    }
+
+    /* Monthly Trend Chart */
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 20px 24px;
+      margin-bottom: 24px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .chart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .chart-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .bar-chart {
+      display: flex;
+      align-items: flex-end;
+      gap: 12px;
+      height: 165px;
+      padding-top: 24px;
+      overflow-x: auto;
+    }
+
+    .bar-col {
+      flex: 1;
+      min-width: 56px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      height: 100%;
+      justify-content: flex-end;
+      cursor: pointer;
+    }
+
+    .bar-val {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+      white-space: nowrap;
+    }
+
+    .bar-fill {
+      width: 100%;
+      max-width: 42px;
+      background: linear-gradient(180deg, #14b8a6 0%, #0f766e 100%);
+      border-radius: 8px 8px 4px 4px;
+      min-height: 6px;
+      transition: all 0.25s ease;
+    }
+
+    .bar-col:hover .bar-fill {
+      background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
+      transform: scaleY(1.03);
+    }
+
+    .bar-fill.zero {
+      background: #e2e8f0;
+      height: 4px !important;
+    }
+
+    .bar-label {
+      margin-top: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    /* Monthly Cards Grid */
+    .month-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 20px;
+    }
+
+    .month-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 20px 22px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: 0.2s;
+    }
+
+    .month-card:hover {
+      box-shadow: var(--shadow-md);
+      border-color: var(--border-strong);
+    }
+
+    .month-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+
+    .month-name-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .month-num {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      border: 1px solid var(--primary-border);
+      font-size: 13px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .month-title {
+      font-size: 17px;
+      font-weight: 800;
+      color: var(--text-main);
+      margin: 0;
+    }
+
+    .sheet-meta {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .month-total-box {
+      text-align: right;
+    }
+
+    .month-total-box span {
+      display: block;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .month-total-box strong {
+      font-size: 17px;
+      font-weight: 800;
+      color: var(--danger);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Top 3 Item List */
+    .top-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .top-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 12px;
+      border-radius: var(--radius-md);
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+
+    .rank-pill {
+      flex-shrink: 0;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .rank-1 { background: var(--gold-bg); color: var(--gold-text); }
+    .rank-2 { background: var(--silver-bg); color: var(--silver-text); border: 1px solid var(--border-strong); }
+    .rank-3 { background: var(--bronze-bg); color: var(--bronze-text); }
+
+    .item-body {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .item-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-main);
+      word-break: break-word;
+    }
+
+    .item-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    .tag {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: #fff;
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+    }
+
+    .tag.date {
+      background: #eff6ff;
+      border-color: #bfdbfe;
+      color: #1d4ed8;
+    }
+
+    .tag.qty {
+      background: #f0fdf4;
+      border-color: #bbf7d0;
+      color: #15803d;
+    }
+
+    .group-dates {
+      margin-top: 6px;
+      font-size: 11px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+      background: #fff;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+
+    .item-amount {
+      text-align: right;
+      flex-shrink: 0;
+    }
+
+    .item-amount strong {
+      display: block;
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--text-main);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .item-amount small {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .card-footer {
+      margin-top: 14px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .link-btn {
+      background: none;
+      border: none;
+      padding: 0;
+      color: var(--primary);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .link-btn:hover {
+      text-decoration: underline;
+    }
+
+    /* Modal Semua Transaksi */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(2px);
+      z-index: 50;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .modal-card {
+      background: #fff;
+      width: 100%;
+      max-width: 780px;
+      max-height: 85vh;
+      border-radius: var(--radius-lg);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.2);
+    }
+
+    .modal-head {
+      padding: 18px 22px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .modal-body {
+      padding: 0;
+      overflow-y: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th {
+      position: sticky;
+      top: 0;
+      background: var(--surface-subtle);
+      text-align: left;
+      padding: 10px 16px;
+      font-size: 11px;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      border-bottom: 1px solid var(--border);
+    }
+
+    td {
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    @media (max-width: 960px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      .month-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 560px) {
+      .kpi-grid { grid-template-columns: 1fr; }
+      .container { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon">JA</div>
+        <div class="brand-text">
+          <h1>Monitoring Pengeluaran Cash Store</h1>
+          <p>Rekap Otomatis Bulanan & Top 3 Pengeluaran Terbesar</p>
+        </div>
+      </div>
+      <div class="hint-pill">Filter Otomatis: Mengecualikan Cash, Setoran & Selisih Kasir</div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Control Panel -->
+    <section class="control-panel">
+      <div class="search-row">
+        <div class="field-group grow">
+          <label class="field-label" for="storeSelect">Pilih Store</label>
+          <select id="storeSelect" disabled>
+            <option value="">Memuat daftar store...</option>
+          </select>
+        </div>
+
+        <div class="field-group" id="monthFilterWrap" style="display:none; min-width:180px;">
+          <label class="field-label" for="monthFilter">Filter Bulan</label>
+          <select id="monthFilter" onchange="applyMonthFilter()">
+            <option value="ALL">Semua Bulan</option>
+          </select>
+        </div>
+
+        <button id="searchBtn" class="btn btn-primary" onclick="cariData()" disabled>
+          <span>Cari Laporan</span>
+        </button>
+
+        <button id="refreshBtn" class="btn btn-ghost" onclick="loadStores(true)" title="Perbarui daftar file store dari Drive">
+          ↻ Refresh
+        </button>
+      </div>
+
+      <div class="toolbar-bottom">
+        <div class="segmented">
+          <button id="btnModeTx" class="seg-btn active" onclick="setMode('tx')">Top 3 Transaksi Terbesar</button>
+          <button id="btnModeGroup" class="seg-btn" onclick="setMode('group')">Top 3 Akumulasi Item</button>
+        </div>
+        <div id="activeStoreBadge" style="font-size:13px; font-weight:600; color:var(--text-secondary);"></div>
+      </div>
+    </section>
+
+    <!-- Initial / Loading State -->
+    <div id="emptyState" class="state-box">
+      <div class="state-icon">📊</div>
+      <h3 style="margin:0 0 6px 0; color:var(--text-main);">Pilih Store untuk Memulai Analisis</h3>
+      <p style="margin:0; font-size:14px;">Pilih salah satu store pada dropdown di atas lalu klik <strong>Cari Laporan</strong>.</p>
+    </div>
+
+    <div id="loaderState" class="state-box" style="display:none;">
+      <div class="spinner"></div>
+      <h3 style="margin:0 0 6px 0; color:var(--text-main);">Memindai Seluruh Sheet Bulan...</h3>
+      <p style="margin:0; font-size:13px;">Menormalisasi nama bulan, menyaring Setoran/Cash, dan menyusun peringkat Top 3.</p>
+    </div>
+
+    <!-- Dashboard Output -->
+    <div id="dashboardContent" style="display:none;">
+      <!-- KPI Cards -->
+      <section class="kpi-grid">
+        <div class="kpi-card highlight">
+          <div class="kpi-label">Total Pengeluaran Store</div>
+          <div class="kpi-value" id="kpiGrandTotal">Rp 0</div>
+          <div class="kpi-sub" id="kpiMonthCount">0 bulan aktif</div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-label">Rata-Rata / Bulan</div>
+          <div class="kpi-value" id="kpiAvgMonthly">Rp 0</div>
+          <div class="kpi-sub">Berdasarkan bulan bertransaksi</div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-label">Bulan Pengeluaran Tertinggi</div>
+          <div class="kpi-value" id="kpiPeakMonth">-</div>
+          <div class="kpi-sub" id="kpiPeakMonthVal">Rp 0</div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-label">Transaksi Tunggal Terbesar</div>
+          <div class="kpi-value" id="kpiMaxTx">Rp 0</div>
+          <div class="kpi-sub" id="kpiMaxTxDesc">-</div>
+        </div>
+      </section>
+
+      <!-- Bar Chart -->
+      <section class="chart-card">
+        <div class="chart-header">
+          <div class="chart-title">Tren Total Pengeluaran per Bulan</div>
+          <span style="font-size:12px; color:var(--text-muted);">Klik batang bulan untuk melompat ke detail</span>
+        </div>
+        <div class="bar-chart" id="barChart"></div>
+      </section>
+
+      <!-- Monthly Cards -->
+      <section class="month-grid" id="monthGrid"></section>
+    </div>
+  </main>
+
+  <!-- Modal Detail Semua Transaksi Bulan -->
+  <div id="detailModal" class="modal-backdrop" onclick="closeModal(event)">
+    <div class="modal-card" onclick="event.stopPropagation()">
+      <div class="modal-head">
+        <div>
+          <h3 id="modalTitle" style="margin:0; font-size:16px;">Rincian Pengeluaran</h3>
+          <small id="modalSub" style="color:var(--text-muted);"></small>
+        </div>
+        <button class="btn btn-ghost" style="height:34px; padding:0 12px;" onclick="closeModal()">Tutup</button>
+      </div>
+      <div class="modal-body">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Tanggal</th>
+              <th>Rincian</th>
+              <th>Ket</th>
+              <th style="text-align:right;">Qty</th>
+              <th style="text-align:right;">Nominal</th>
+            </tr>
+          </thead>
+          <tbody id="modalTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentData = null;
+    let rankMode = 'tx';
+    let selectedMonthFilter = 'ALL';
+
+    function formatRp(num) {
+      return 'Rp ' + Math.round(num || 0).toLocaleString('id-ID');
+    }
+
+    function formatShortRp(num) {
+      if (!num) return '0';
+      if (num >= 1000000) return (num / 1000000).toFixed(1).replace('.0', '') + ' jt';
+      if (num >= 1000) return Math.round(num / 1000) + ' rb';
+      return num.toString();
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    window.onload = function() {
+      loadStores(false);
+    };
+
+    function loadStores(forceRefresh) {
+      const sel = document.getElementById('storeSelect');
+      const btn = document.getElementById('searchBtn');
+      const refBtn = document.getElementById('refreshBtn');
+
+      sel.disabled = true;
+      btn.disabled = true;
+      refBtn.disabled = true;
+      sel.innerHTML = '<option value="">Memuat daftar store...</option>';
+
+      google.script.run
+        .withSuccessHandler(function(stores) {
+          sel.innerHTML = '<option value="">-- Pilih Store (' + stores.length + ' store tersedia) --</option>';
+          stores.forEach(s => {
+            const opt = document.createElement('option');
+            opt.value = s.id;
+            opt.textContent = s.storeName;
+            sel.appendChild(opt);
+          });
+          sel.disabled = false;
+          btn.disabled = false;
+          refBtn.disabled = false;
+        })
+        .withFailureHandler(function(err) {
+          sel.innerHTML = '<option value="">Gagal memuat store</option>';
+          refBtn.disabled = false;
+          alert('Gagal memuat daftar store: ' + err.message);
+        })
+        .getStoreList(forceRefresh);
+    }
+
+    function setMode(mode) {
+      rankMode = mode;
+      document.getElementById('btnModeTx').classList.toggle('active', mode === 'tx');
+      document.getElementById('btnModeGroup').classList.toggle('active', mode === 'group');
+      if (currentData) renderMonthCards();
+    }
+
+    function applyMonthFilter() {
+      selectedMonthFilter = document.getElementById('monthFilter').value;
+      if (currentData) renderMonthCards();
+    }
+
+    function cariData() {
+      const sel = document.getElementById('storeSelect');
+      const fileId = sel.value;
+      if (!fileId) {
+        alert('Silakan pilih store terlebih dahulu.');
+        return;
+      }
+
+      const storeName = sel.options[sel.selectedIndex].text;
+      document.getElementById('emptyState').style.display = 'none';
+      document.getElementById('dashboardContent').style.display = 'none';
+      document.getElementById('loaderState').style.display = 'block';
+      document.getElementById('searchBtn').disabled = true;
+
+      google.script.run
+        .withSuccessHandler(function(res) {
+          document.getElementById('loaderState').style.display = 'none';
+          document.getElementById('searchBtn').disabled = false;
+          currentData = { storeName, ...res };
+          selectedMonthFilter = 'ALL';
+          renderDashboard();
+        })
+        .withFailureHandler(function(err) {
+          document.getElementById('loaderState').style.display = 'none';
+          document.getElementById('searchBtn').disabled = false;
+          document.getElementById('emptyState').style.display = 'block';
+          alert('Gagal menganalisis store: ' + err.message);
+        })
+        .analyzeStoreExpenses(fileId);
+    }
+
+    function renderDashboard() {
+      document.getElementById('dashboardContent').style.display = 'block';
+      document.getElementById('activeStoreBadge').textContent = 'Store aktif: ' + currentData.storeName;
+
+      // Populate Month Filter
+      const mFilter = document.getElementById('monthFilter');
+      mFilter.innerHTML = '<option value="ALL">Semua Bulan (' + currentData.months.length + ')</option>';
+      currentData.months.forEach((m, idx) => {
+        const opt = document.createElement('option');
+        opt.value = String(idx);
+        opt.textContent = m.monthLabel + ' (' + formatShortRp(m.totalPengeluaran) + ')';
+        mFilter.appendChild(opt);
+      });
+      document.getElementById('monthFilterWrap').style.display = 'flex';
+
+      // Render KPI
+      document.getElementById('kpiGrandTotal').textContent = formatRp(currentData.grandTotal);
+      document.getElementById('kpiMonthCount').textContent = currentData.activeMonthCount + ' bulan memiliki pengeluaran';
+      document.getElementById('kpiAvgMonthly').textContent = formatRp(currentData.avgMonthly);
+
+      if (currentData.peakMonth) {
+        document.getElementById('kpiPeakMonth').textContent = currentData.peakMonth.label;
+        document.getElementById('kpiPeakMonthVal').textContent = formatRp(currentData.peakMonth.total);
+      } else {
+        document.getElementById('kpiPeakMonth').textContent = '-';
+        document.getElementById('kpiPeakMonthVal').textContent = 'Rp 0';
+      }
+
+      if (currentData.highestSingleTx) {
+        document.getElementById('kpiMaxTx').textContent = formatRp(currentData.highestSingleTx.total);
+        document.getElementById('kpiMaxTxDesc').textContent =
+          currentData.highestSingleTx.rincian + ' • ' + currentData.highestSingleTx.tanggal;
+      } else {
+        document.getElementById('kpiMaxTx').textContent = 'Rp 0';
+        document.getElementById('kpiMaxTxDesc').textContent = '-';
+      }
+
+      renderChart();
+      renderMonthCards();
+    }
+
+    function renderChart() {
+      const chart = document.getElementById('barChart');
+      chart.innerHTML = '';
+      const maxVal = Math.max(...currentData.months.map(m => m.totalPengeluaran), 1);
+
+      currentData.months.forEach((m, idx) => {
+        const pct = Math.round((m.totalPengeluaran / maxVal) * 100);
+        const col = document.createElement('div');
+        col.className = 'bar-col';
+        col.onclick = () => {
+          const target = document.getElementById('month-card-' + idx);
+          if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        };
+
+        col.innerHTML = `
+          <div class="bar-val">${formatShortRp(m.totalPengeluaran)}</div>
+          <div class="bar-fill ${m.totalPengeluaran === 0 ? 'zero' : ''}" style="height:${Math.max(pct, 6)}%"></div>
+          <div class="bar-label">${escapeHtml(m.monthShort)}</div>
+        `;
+        chart.appendChild(col);
+      });
+    }
+
+    function renderMonthCards() {
+      const grid = document.getElementById('monthGrid');
+      grid.innerHTML = '';
+
+      const monthsToShow = currentData.months
+        .map((m, idx) => ({ ...m, origIdx: idx }))
+        .filter(m => selectedMonthFilter === 'ALL' || String(m.origIdx) === selectedMonthFilter);
+
+      monthsToShow.forEach(m => {
+        const items = rankMode === 'tx' ? m.top3Transactions : m.top3Grouped;
+        let listHtml = '';
+
+        if (!items || items.length === 0) {
+          listHtml = `<div style="padding:24px; text-align:center; color:var(--text-muted); font-size:13px;">Belum ada transaksi pengeluaran di bulan ini.</div>`;
+        } else {
+          items.forEach((item, i) => {
+            const rankNum = i + 1;
+            const sharePct = m.totalPengeluaran > 0 ? Math.round((item.total / m.totalPengeluaran) * 100) : 0;
+
+            if (rankMode === 'tx') {
+              listHtml += `
+                <div class="top-item">
+                  <div class="rank-pill rank-${rankNum}">#${rankNum}</div>
+                  <div class="item-body">
+                    <div class="item-title">${escapeHtml(item.rincian)}</div>
+                    <div class="item-tags">
+                      <span class="tag date">📅 ${escapeHtml(item.tanggal)}</span>
+                      <span class="tag qty">Qty: ${item.qty}</span>
+                      ${item.ket !== '-' ? `<span class="tag">Ket: ${escapeHtml(item.ket)}</span>` : ''}
+                    </div>
+                  </div>
+                  <div class="item-amount">
+                    <strong>${formatRp(item.total)}</strong>
+                    <small>${sharePct}% dari total</small>
+                  </div>
+                </div>
+              `;
+            } else {
+              const datesDetail = item.details
+                .map(d => `• <strong>${escapeHtml(d.tanggal)}</strong>: ${formatRp(d.total)} (Qty ${d.qty}${d.ket !== '-' ? ', ' + escapeHtml(d.ket) : ''})`)
+                .join('<br>');
+
+              listHtml += `
+                <div class="top-item">
+                  <div class="rank-pill rank-${rankNum}">#${rankNum}</div>
+                  <div class="item-body">
+                    <div class="item-title">${escapeHtml(item.rincian)} <span style="font-size:12px; font-weight:600; color:var(--primary);">(${item.frekuensi}x transaksi)</span></div>
+                    <div class="item-tags">
+                      <span class="tag qty">Total Qty: ${item.totalQty}</span>
+                    </div>
+                    <div class="group-dates">${datesDetail}</div>
+                  </div>
+                  <div class="item-amount">
+                    <strong>${formatRp(item.total)}</strong>
+                    <small>${sharePct}% dari total</small>
+                  </div>
+                </div>
+              `;
+            }
+          });
+        }
+
+        const card = document.createElement('article');
+        card.className = 'month-card';
+        card.id = 'month-card-' + m.origIdx;
+        card.innerHTML = `
+          <div>
+            <div class="month-head">
+              <div class="month-name-wrap">
+                <div class="month-num">${m.monthNum < 99 ? String(m.monthNum).padStart(2, '0') : '#'}</div>
+                <div>
+                  <h2 class="month-title">${escapeHtml(m.monthLabel)}</h2>
+                  <div class="sheet-meta">Tab: "${escapeHtml(m.originalSheetName)}" • ${m.transactionCount} item pengeluaran</div>
+                </div>
+              </div>
+              <div class="month-total-box">
+                <span>Total Pengeluaran</span>
+                <strong>${formatRp(m.totalPengeluaran)}</strong>
+              </div>
+            </div>
+            <div class="top-list">${listHtml}</div>
+          </div>
+          <div class="card-footer">
+            <span style="font-size:11px; color:var(--text-muted);">
+              ${rankMode === 'tx' ? 'Diurutkan dari transaksi tunggal terbesar' : 'Diurutkan dari akumulasi item terbesar'}
+            </span>
+            ${m.transactionCount > 0
+              ? `<button class="link-btn" onclick="openMonthModal(${m.origIdx})">Lihat semua (${m.transactionCount}) →</button>`
+              : ''}
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function openMonthModal(monthIdx) {
+      const m = currentData.months[monthIdx];
+      if (!m) return;
+
+      document.getElementById('modalTitle').textContent =
+        currentData.storeName + ' — Bulan ' + m.monthLabel;
+      document.getElementById('modalSub').textContent =
+        'Total Pengeluaran: ' + formatRp(m.totalPengeluaran) + ' (' + m.transactionCount + ' transaksi)';
+
+      const tbody = document.getElementById('modalTableBody');
+      tbody.innerHTML = '';
+
+      m.allExpenses.forEach((item, idx) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${idx + 1}</td>
+          <td style="white-space:nowrap;">${escapeHtml(item.tanggal)}</td>
+          <td><strong>${escapeHtml(item.rincian)}</strong></td>
+          <td>${escapeHtml(item.ket)}</td>
+          <td style="text-align:right;">${item.qty}</td>
+          <td style="text-align:right; font-weight:700;">${formatRp(item.total)}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      document.getElementById('detailModal').style.display = 'flex';
+    }
+
+    function closeModal(e) {
+      if (!e || e.target === document.getElementById('detailModal')) {
+        document.getElementById('detailModal').style.display = 'none';
+      }
+    }
+  </script>
+</body>
+</html>
