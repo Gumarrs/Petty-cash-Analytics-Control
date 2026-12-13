@@ -45,7 +45,7 @@
     /* ---------- WINDOW ---------- */
     .window {
       background: var(--win); border: 1px solid var(--line-strong); border-radius: 12px;
-      box-shadow: 0 0 0 1px #000, 0 20px 50px -20px rgba(0,0,0,.8), 0 0 40px -18px rgba(74,222,128,.35);
+      box-shadow: 0 0 0 1px #000, 0 20px 50px -20px rgba(0,0,0,.8);
       overflow: hidden;
     }
     .titlebar {
@@ -57,7 +57,7 @@
     .dots i:nth-child(1){ background:#fb7185 } .dots i:nth-child(2){ background:#fbbf24 } .dots i:nth-child(3){ background:#4ade80 }
     .titlebar .ttl { flex: 1; text-align: center; font-size: 12px; color: var(--text-dim); letter-spacing: .04em; }
     .status { font-size: 11px; color: var(--green); display:flex; align-items:center; gap:6px; }
-    .status::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--green); box-shadow:0 0 8px var(--green); animation: blink 1.6s infinite; }
+    .status::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--green); animation: blink 1.6s infinite; }
     @keyframes blink { 50% { opacity: .25; } }
     .win-body { padding: 20px; }
 
@@ -65,7 +65,7 @@
     .logo {
       width: 52px; height: 52px; border-radius: 10px; border: 1px solid var(--green-dim);
       background: #0a1613; color: var(--green); font-weight: 800; font-size: 18px; letter-spacing: -.02em;
-      display:flex; align-items:center; justify-content:center; box-shadow: inset 0 0 18px rgba(74,222,128,.18), 0 0 18px -6px var(--green);
+      display:flex; align-items:center; justify-content:center;
     }
     .brand h1 { margin:0; font-size: 20px; letter-spacing: -.01em; }
     .brand h1 span { color: var(--green); }
@@ -89,7 +89,7 @@
       transition: .15s; color: var(--text); background: var(--win-2);
     }
     .btn:hover:not(:disabled) { border-color: var(--green); color: var(--green); }
-    .btn.primary { background: var(--green); color: #04130b; border-color: var(--green); box-shadow: 0 0 20px -6px var(--green); }
+    .btn.primary { background: var(--green); color: #04130b; border-color: var(--green); }
     .btn.primary:hover:not(:disabled) { background:#86efac; color:#04130b; }
     .btn:disabled { opacity:.45; cursor:not-allowed; }
 
@@ -106,13 +106,13 @@
     .pchip { background:#0a1613; color: var(--text-dim); border:1px solid var(--line-strong); border-radius: 8px; padding: 8px 14px; font-size:12px; font-weight:700; cursor:pointer; transition:.15s; }
     .pchip small { color: var(--text-mute); font-weight:500; margin-left:4px; }
     .pchip:hover { border-color: var(--green); color: var(--green); }
-    .pchip.active { background: var(--green); color:#04130b; border-color: var(--green); box-shadow: 0 0 16px -6px var(--green); }
+    .pchip.active { background: var(--green); color:#04130b; border-color: var(--green); }
     .pchip.active small { color:#0b3a1f; }
     .custom { margin-top: 12px; padding: 14px; border:1px dashed var(--line-strong); border-radius: 9px; background: rgba(15,28,24,.7); }
     .mchips { display:grid; grid-template-columns: repeat(6, 1fr); gap:6px; margin-top: 12px; }
     .mchip { background:#0a1613; border:1px solid var(--line); color: var(--text-mute); border-radius:6px; padding:8px 0; font-size:12px; font-weight:700; cursor:pointer; transition:.12s; }
     .mchip:hover { border-color: var(--green-dim); color: var(--text); }
-    .mchip.on { background: rgba(74,222,128,.14); color: var(--green); border-color: var(--green); }
+    .mchip.on, .mchip.on:hover { background: var(--green); color: #04130b; border-color: var(--green); }
     .mact { margin-top:10px; font-size:11px; color: var(--text-mute); display:flex; gap:8px; align-items:center; }
     .range { display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px; margin-top: 12px; }
     .range .grp { display:flex; flex-direction:column; gap:6px; }
@@ -124,7 +124,7 @@
     .psum.warn { color: var(--red); }
     .pgrid { display:grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 18px; align-items:start; }
     .pgrid .custom { margin-top: 10px; transition: .15s; }
-    .custom.active { border-style: solid; border-color: var(--green); box-shadow: 0 0 18px -10px var(--green); }
+    .custom.active { border-style: solid; border-color: var(--green); }
     @media (max-width: 800px) { .pgrid { grid-template-columns: 1fr; } }
     .notice { margin: 16px 0 0; padding: 9px 12px; border:1px solid #7a5a0b; background:#2a2008; color: var(--amber); border-radius:8px; font-size:11.5px; display:none; }
 
@@ -143,7 +143,7 @@
     .kpi.hi { border-color: var(--green-dim); background: linear-gradient(160deg, #0f2a20, #0a1613); }
     .kpi .k { font-size: 10.5px; color: var(--text-mute); text-transform: uppercase; letter-spacing:.08em; }
     .kpi .v { font-size: 20px; font-weight: 800; margin-top: 6px; letter-spacing:-.02em; color: var(--text); }
-    .kpi.hi .v { color: var(--green); text-shadow: 0 0 14px rgba(74,222,128,.45); }
+    .kpi.hi .v { color: var(--green); }
     .kpi .s { font-size: 11px; color: var(--text-dim); margin-top: 4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 
     /* ---------- CHART ---------- */
@@ -154,7 +154,7 @@
     .col { flex:1; min-width:48px; height:100%; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; cursor:pointer; }
     .col .bv { font-size:10px; color: var(--text-dim); margin-bottom:5px; white-space:nowrap; }
     .col .bf { width:100%; max-width:36px; min-height:5px; border-radius: 3px 3px 0 0;
-      background: repeating-linear-gradient(0deg, var(--green) 0 4px, #1f9d55 4px 5px); box-shadow: 0 0 12px -3px var(--green); transition:.2s; }
+      background: repeating-linear-gradient(0deg, var(--green) 0 4px, #1f9d55 4px 5px); transition:.2s; }
     .col:hover .bf { background: repeating-linear-gradient(0deg, var(--amber) 0 4px, #b98308 4px 5px); box-shadow: 0 0 12px -3px var(--amber); }
     .col .bf.zero { background: var(--line); box-shadow:none; height:4px !important; }
     .col .bl { margin-top:7px; font-size:11px; font-weight:700; color: var(--text-dim); }
@@ -193,7 +193,7 @@
     .ra b { font-size:14px; letter-spacing:-.01em; }
     .ra small { display:block; font-size: 10.5px; color: var(--text-mute); }
     .meter { height:5px; border-radius:3px; background:#0a1613; border:1px solid var(--line); margin: 9px 0 7px 36px; overflow:hidden; }
-    .meter i { display:block; height:100%; background: linear-gradient(90deg, var(--green-dim), var(--green)); box-shadow: 0 0 8px var(--green); }
+    .meter i { display:block; height:100%; background: linear-gradient(90deg, var(--green-dim), var(--green)); }
     .rmeta { margin-left:36px; display:flex; justify-content:space-between; gap:8px; color: var(--text-dim); font-size: 11.5px; }
     .rmeta .l { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .rmeta .chev { color: var(--text-mute); flex-shrink:0; transition: .2s; }
@@ -223,6 +223,9 @@
 
     @media (max-width: 960px) { .kpis{grid-template-columns:repeat(2,1fr)} .months{grid-template-columns:1fr} }
     @media (max-width: 560px) { .kpis{grid-template-columns:1fr} .screen{padding:0 10px 30px} .win-body{padding:14px} }
+
+    /* glow hanya muncul saat hover */
+    .btn:hover:not(:disabled), .pchip:hover, .mchip:hover { box-shadow: 0 0 16px -6px var(--green); }
   </style>
 </head>
 <body>
@@ -253,7 +256,6 @@
             <label class="lbl" for="monthFilter">Tampilkan Bulan</label>
             <select id="monthFilter" onchange="applyMonthFilter()"><option value="ALL">Semua Bulan</option></select>
           </div>
-          <button id="searchBtn" class="btn primary" onclick="cariData()" disabled>▶ Jalankan Analisis</button>
           <button id="refreshBtn" class="btn" onclick="loadStores(true)" title="Perbarui daftar store dari Drive">↻ Refresh</button>
         </div>
 
@@ -303,6 +305,10 @@
           </div>
 
           <div class="psum" id="periodSummary"></div>
+        </div>
+
+        <div style="display:flex; justify-content:flex-start; margin-top:16px;">
+            <button id="searchBtn" class="btn primary" onclick="cariData()" disabled>▶ Jalankan Analisis</button>
         </div>
 
         <div class="bar2">
