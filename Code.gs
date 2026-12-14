@@ -106,14 +106,64 @@ function parseNumber(val) {
 }
 
 /**
- * Ambil HARI saja dari teks tanggal (dd/mm/yyyy, dd-mm-yyyy, dd.mm.yyyy, "1 Jan").
- * Bulan & tahun sengaja tidak dipakai: bulan mengikuti nama tab, tahun sering salah ketik.
+ * Baca isi kolom Tanggal dalam berbagai format -> { day, month, year } atau null.
+ * Contoh: 12/1/2026, 1/12/2026, 2026-12-01, 01122026, "1 Des", "Des 1, 2026", "Selasa, 1/12", "tgl 1",
+ * sel bertipe tanggal, dan angka serial tanggal.
+ * tabMonth = bulan dari nama tab, dipakai untuk menentukan mana hari & mana bulan.
  */
-function parseDay(text) {
-  const m = String(text || "").match(/^\s*(\d{1,2})(?=[\/\-.\s]|$)/);
+function readDate(value, text, tabMonth, timeZone) {
+  const make = (day, month, year) =>
+    (day >= 1 && day <= 31) ? { day: day, month: (month >= 1 && month <= 12) ? month : null, year: year || null } : null;
+
+  // dua angka yang urutannya belum pasti: a/b
+  const pair = (a, b, year) => {
+    if (b === undefined) return make(a, null, year);
+    if (a === tabMonth && b !== tabMonth) return make(b, a, year); // bulan/hari
+    if (b > 12 && a <= 12) return make(b, a, year);                // pasti bulan/hari
+    return make(a, b, year);                                       // hari/bulan
+  };
+  const fullYear = y => !y ? null : (y.length === 2 ? 2000 + Number(y) : Number(y));
+  const monthOf = word => {
+    const found = MONTH_DEFS.find(x => x.keys.includes(word));
+    return found ? found.num : null;
+  };
+
+  // sel bertipe tanggal, atau angka serial tanggal
+  let date = value;
+  let zone = timeZone;
+  if (typeof value === "number" && value > 30000 && value < 80000) {
+    date = new Date(Date.UTC(1899, 11, 30) + Math.floor(value) * 86400000);
+    zone = "UTC";
+  }
+  if (date instanceof Date && !isNaN(date.getTime())) {
+    const p = Utilities.formatDate(date, zone, "d/M/yyyy").split("/").map(Number);
+    return pair(p[0], p[1], p[2]);
+  }
+
+  const t = String(text || "").toLowerCase().trim()
+    .replace(/^['"`]+/, "")
+    .replace(/^(senin|selasa|rabu|kamis|jum['’`]?at|sabtu|minggu|ahad|monday|tuesday|wednesday|thursday|friday|saturday|sunday|sen|sel|rab|kam|jum|sab|min|mon|tue|wed|thu|fri|sat|sun)\b[\s,.]*/, "")
+    .replace(/^(tanggal|tgl)\b[\s.:]*/, "");
+
+  let m = t.match(/^(\d{4})\s*[\/\\\-.]\s*(\d{1,2})\s*[\/\\\-.]\s*(\d{1,2})/); // tahun di depan
+  if (m) return pair(Number(m[3]), Number(m[2]), Number(m[1]));
+
+  m = t.match(/^(\d{2})(\d{2})(\d{4})$/); // tanpa pemisah: 01122026
+  if (m) return pair(Number(m[1]), Number(m[2]), Number(m[3]));
+
+  // angka-angka(-tahun), pemisah / \ - . , atau spasi
+  m = t.match(/^(\d{1,2})(?:\s*[\/\\\-.,]+\s*|\s+)(\d{1,2})(?!\d)(?:\s*[\/\\\-.,]*\s*(\d{4}|\d{2})(?!\d))?/);
+  if (m) return pair(Number(m[1]), Number(m[2]), fullYear(m[3]));
+
+  const yearInText = (t.match(/(?:19|20)\d{2}/) || [])[0];
+
+  m = t.match(/^([a-z]{3,})[\s.,\-\/]*(\d{1,2})(?!\d)/); // nama bulan di depan
+  if (m && monthOf(m[1])) return make(Number(m[2]), monthOf(m[1]), fullYear(yearInText));
+
+  m = t.match(/^(\d{1,2})(?!\d)[\s.,\-\/]*([a-z]*)/); // "1", "1 Des", "1-Des-26"
   if (!m) return null;
-  const d = parseInt(m[1], 10);
-  return d >= 1 && d <= 31 ? d : null;
+  const shortYear = (t.match(/^\d{1,2}[\s.,\-\/]*[a-z]+[\s.,\-\/']*(\d{2})(?!\d)/) || [])[1];
+  return make(Number(m[1]), monthOf(m[2]), fullYear(yearInText || shortYear));
 }
 
 /* =====================  FILTER PERIODE  ===================== */
@@ -322,7 +372,9 @@ function analyzeStoreExpenses(fileId, filterInput) {
     const bannerText = displayValues.slice(0, headerRowIdx).flat().join(" ");
     let sampleDateText = "";
     let lastValidDate = "";
+    let lastValidValue = "";
     let expenses = [];
+    const dateValues = new Map(); // nilai asli sel tanggal per transaksi (tidak dikirim ke UI)
 
     for (let r = headerRowIdx + 1; r < displayValues.length; r++) {
       const dispRow = displayValues[r];
@@ -332,6 +384,7 @@ function analyzeStoreExpenses(fileId, filterInput) {
       const tglCell = String(dispRow[colMap.tanggal] || "").trim();
       if (tglCell) {
         lastValidDate = tglCell;
+        lastValidValue = valRow[colMap.tanggal];
         if (!sampleDateText) sampleDateText = tglCell;
       }
 
@@ -381,6 +434,7 @@ function analyzeStoreExpenses(fileId, filterInput) {
         total: nominal,
         kategori: kategori || "LAINNYA"
       });
+      dateValues.set(expenses[expenses.length - 1], lastValidValue);
     }
 
     const monthInfo = detectMonthInfo(rawSheetName, bannerText, sampleDateText);
@@ -391,12 +445,25 @@ function analyzeStoreExpenses(fileId, filterInput) {
       continue;
     }
 
+    // Seragamkan tanggal jadi dd/mm/yyyy supaya filter, grafik, daftar & export membaca hari yang sama
+    const timeZone = ss.getSpreadsheetTimeZone();
+    const days = new Map();
+    expenses.forEach(e => {
+      const d = readDate(dateValues.get(e), e.tanggal, monthInfo.num, timeZone);
+      if (!d) return;
+      days.set(e, d.day);
+      const month = d.month || (monthInfo.num <= 12 ? monthInfo.num : null);
+      if (month) {
+        e.tanggal = ("0" + d.day).slice(-2) + "/" + ("0" + month).slice(-2) + (d.year ? "/" + d.year : "");
+      }
+    });
+
     // Filter level baris: rentang tanggal (hari saja; bulan mengikuti tab)
     if (flt.mode === "range") {
       const wholeMonthInside = inRange(monthInfo.num, 1, flt) && inRange(monthInfo.num, 31, flt);
       expenses = expenses.filter(e => {
-        const day = parseDay(e.tanggal);
-        if (day === null) return wholeMonthInside; // tanggal tak terbaca: ikut hanya jika seluruh bulan di dalam rentang
+        const day = days.get(e);
+        if (day === undefined) return wholeMonthInside; // tanggal tak terbaca: ikut hanya jika seluruh bulan di dalam rentang
         return inRange(monthInfo.num, day, flt);
       });
     }
