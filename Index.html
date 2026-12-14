@@ -832,14 +832,19 @@
     }).join('');
   }
 
-  // >1 bulan: per bulan. 1 bulan: per store (All Store) atau per transaksi (satu store).
+  // >1 bulan: per bulan. 1 bulan: jumlah rata-rata tiap store (All Store) atau per transaksi (satu store).
   function averageInfo(data) {
     if (data.activeMonthCount > 1) {
       return { label: 'Rata-rata / Bulan', value: data.avgMonthly, sub: 'Dari ' + data.activeMonthCount + ' bulan yang bertransaksi' };
     }
     if (data.isAll) {
-      const n = data.stores.filter(s => s.result.grandTotal > 0).length;
-      return { label: 'Rata-rata / Store', value: n ? data.grandTotal / n : 0, sub: 'Dari ' + n + ' store yang bertransaksi' };
+      // rata-rata per transaksi tiap store dulu, baru dijumlahkan
+      let total = 0, n = 0;
+      data.stores.forEach(s => {
+        const trx = s.result.months.reduce((t, m) => t + m.transactionCount, 0);
+        if (trx) { total += s.result.grandTotal / trx; n++; }
+      });
+      return { label: 'Total Rata-rata Store', value: total, sub: 'Jumlah rata² per transaksi ' + n + ' store' };
     }
     const trx = data.months.reduce((t, m) => t + m.transactionCount, 0);
     return { label: 'Rata-rata / Transaksi', value: trx ? data.grandTotal / trx : 0, sub: 'Dari ' + trx + ' transaksi' };
