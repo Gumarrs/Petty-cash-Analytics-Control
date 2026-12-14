@@ -426,6 +426,11 @@ function analyzeStoreExpenses(fileId, filterInput) {
         groupedList.push(targetGroup);
       }
 
+      // dipakai UI untuk menggabungkan All Store dan untuk export Excel
+      item.coreKey = core.key;
+      item.coreName = core.displayName;
+      item.kelompok = targetGroup.rincian;
+
       targetGroup.total += item.total;
       targetGroup.totalQty += item.qty;
       targetGroup.frekuensi += 1;

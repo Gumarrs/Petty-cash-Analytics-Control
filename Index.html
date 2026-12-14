@@ -224,6 +224,11 @@
     @media (max-width: 960px) { .kpis{grid-template-columns:repeat(2,1fr)} .months{grid-template-columns:1fr} }
     @media (max-width: 560px) { .kpis{grid-template-columns:1fr} .screen{padding:0 10px 30px} .win-body{padding:14px} }
 
+    .tscroll { max-height: 320px; overflow:auto; }
+    .sbar { height:5px; min-width:80px; border-radius:3px; border:1px solid var(--line); overflow:hidden; }
+    .sbar i { display:block; height:100%; background: var(--green); }
+    .num { text-align:right; white-space:nowrap; }
+
     /* glow hanya muncul saat hover */
     .btn:hover:not(:disabled), .pchip:hover, .mchip:hover { box-shadow: 0 0 16px -6px var(--green); }
   </style>
@@ -307,8 +312,9 @@
           <div class="psum" id="periodSummary"></div>
         </div>
 
-        <div style="display:flex; justify-content:flex-start; margin-top:16px;">
+        <div style="display:flex; justify-content:flex-start; flex-wrap:wrap; gap:10px; margin-top:16px;">
             <button id="searchBtn" class="btn primary" onclick="cariData()" disabled>▶ Jalankan Analisis</button>
+            <button id="excelBtn" class="btn" onclick="downloadExcel()" disabled title="Jalankan analisis dulu">⤓ Download Excel</button>
         </div>
 
         <div class="bar2">
@@ -328,8 +334,8 @@
 
       <div id="loaderState" class="state" style="display:none;">
         <div class="loadbar"><i></i></div>
-        <h3>Memindai seluruh sheet bulan...</h3>
-        <p>Mengelompokkan barang sejenis &amp; menyusun peringkat Top 3.</p>
+        <h3 id="loaderTitle">Memindai seluruh sheet bulan...</h3>
+        <p id="loaderText">Mengelompokkan barang sejenis &amp; menyusun peringkat Top 3.</p>
       </div>
 
       <div id="dashboardContent" style="display:none;">
@@ -344,6 +350,16 @@
         <section class="panel">
           <div class="panel-h"><b id="chartTitle">▮ Tren Pengeluaran per Bulan</b><span id="chartHint">klik batang untuk lompat ke bulan</span></div>
           <div class="chart" id="barChart"></div>
+        </section>
+
+        <section class="panel" id="storePanel" style="display:none;">
+          <div class="panel-h"><b>▮ Peringkat Store</b><span id="storePanelHint"></span></div>
+          <div class="tscroll">
+            <table>
+              <thead><tr><th>#</th><th>Store</th><th class="num">Transaksi</th><th class="num">Total</th><th class="num">Porsi</th><th></th></tr></thead>
+              <tbody id="storeTableBody"></tbody>
+            </table>
+          </div>
         </section>
 
         <section class="months" id="monthGrid"></section>
@@ -363,7 +379,7 @@
       </div>
       <div class="mb">
         <table>
-          <thead><tr><th>#</th><th>Tanggal</th><th>Rincian</th><th>Ket</th><th style="text-align:right">Qty</th><th style="text-align:right">Nominal</th></tr></thead>
+          <thead><tr id="modalHead"><th>#</th><th>Tanggal</th><th>Rincian</th><th>Ket</th><th style="text-align:right">Qty</th><th style="text-align:right">Nominal</th></tr></thead>
           <tbody id="modalTableBody"></tbody>
         </table>
       </div>
@@ -375,6 +391,9 @@
   let currentData = null;
   let rankMode = 'group';
   let selectedMonthFilter = 'ALL';
+  const ALL_STORES = '__ALL__';
+  const PARALLEL_STORES = 3; // jumlah store yang dibaca bersamaan
+  let storeList = [];
 
   function formatRp(n) { return 'Rp ' + Math.round(n || 0).toLocaleString('id-ID'); }
   function formatShortRp(n) {
@@ -535,6 +554,12 @@
     google.script.run
       .withSuccessHandler(function (stores) {
         sel.innerHTML = '<option value="">-- Pilih Store (' + stores.length + ' tersedia) --</option>';
+        storeList = stores;
+        if (stores.length) {
+          const all = document.createElement('option');
+          all.value = ALL_STORES; all.textContent = '★ ALL STORE (' + stores.length + ' store)';
+          sel.appendChild(all);
+        }
         stores.forEach(s => {
           const o = document.createElement('option');
           o.value = s.id; o.textContent = s.storeName; sel.appendChild(o);
@@ -558,36 +583,188 @@
   }
   function applyMonthFilter() {
     selectedMonthFilter = document.getElementById('monthFilter').value;
-    if (currentData) renderMonthCards();
+    if (currentData) { renderStoreTable(); renderMonthCards(); }
   }
 
-  function cariData() {
+  function setBusy(busy) {
+    analyzing = busy;
+    document.getElementById('storeSelect').disabled = busy;
+    document.getElementById('refreshBtn').disabled = busy;
+    const ex = document.getElementById('excelBtn');
+    ex.disabled = busy || !currentData;
+    ex.title = currentData ? 'Download hasil analisis (.xlsx)' : 'Jalankan analisis dulu';
+    refreshRunBtn();
+  }
+  function setLoader(title, text) {
+    document.getElementById('loaderTitle').textContent = title;
+    document.getElementById('loaderText').textContent = text;
+  }
+  function fetchStore(fileId, filter) {
+    return new Promise((resolve, reject) => {
+      google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).analyzeStoreExpenses(fileId, filter);
+    });
+  }
+
+  // Satu panggilan per store supaya tidak kena batas waktu eksekusi Apps Script
+  async function fetchAllStores(filter) {
+    const list = storeList.slice();
+    const ok = new Array(list.length), failed = [];
+    let next = 0, done = 0;
+    const progress = () => setLoader('Memindai semua store... ' + done + ' / ' + list.length,
+      'Jangan tutup halaman ini.' + (failed.length ? ' ' + failed.length + ' store gagal dibaca.' : ''));
+    progress();
+    async function worker() {
+      while (next < list.length) {
+        const i = next++, s = list[i];
+        try {
+          let res;
+          try { res = await fetchStore(s.id, filter); }
+          catch (e) { res = await fetchStore(s.id, filter); } // coba sekali lagi
+          ok[i] = { storeName: s.storeName, result: res };
+        } catch (err) {
+          failed.push({ storeName: s.storeName, message: (err && err.message) || String(err) });
+        }
+        done++; progress();
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(PARALLEL_STORES, list.length) }, worker));
+    const stores = ok.filter(Boolean);
+    if (!stores.length) throw new Error(failed.length ? failed[0].message : 'Tidak ada store.');
+    return combineStores(stores, failed, filter);
+  }
+
+  // sama dengan calcSimilarity di Code.gs
+  function similarity(a, b) {
+    if (a === b) return 1;
+    if (!a || !b) return 0;
+    if (a.startsWith(b) || b.startsWith(a)) return 0.9;
+    const mx = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+    for (let j = 0; j <= b.length; j++) mx[0][j] = j;
+    for (let i = 1; i <= a.length; i++) {
+      for (let j = 1; j <= b.length; j++) {
+        mx[i][j] = Math.min(mx[i - 1][j] + 1, mx[i][j - 1] + 1, mx[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      }
+    }
+    return 1 - mx[a.length][b.length] / Math.max(a.length, b.length);
+  }
+
+  function groupExpenses(expenses) {
+    const groups = [], byKey = new Map();
+    expenses.forEach(e => {
+      let g = byKey.get(e.coreKey);
+      if (!g) {
+        g = groups.find(x => similarity(x.key, e.coreKey) >= 0.82);
+        if (!g) {
+          g = { key: e.coreKey, rincian: e.coreName, total: 0, frekuensi: 0, details: [] };
+          groups.push(g);
+        }
+        byKey.set(e.coreKey, g);
+      }
+      e.kelompokGabungan = g.rincian;
+      g.total += e.total;
+      g.frekuensi += 1;
+      g.details.push(e);
+    });
+    return groups.sort((a, b) => b.total - a.total);
+  }
+
+  function combineStores(stores, failed, filter) {
+    const byMonth = new Map();
+    const skipped = [];
+    stores.forEach(s => {
+      (s.result.skippedSheets || []).forEach(t => skipped.push(s.storeName + ' / ' + t));
+      s.result.months.forEach(m => {
+        const key = m.monthNum < 99 ? m.monthNum : m.monthLabel;
+        if (!byMonth.has(key)) {
+          byMonth.set(key, { monthNum: m.monthNum, monthLabel: m.monthLabel, monthShort: m.monthShort,
+            originalSheetName: 'all_store ' + m.monthLabel, allExpenses: [] });
+        }
+        const target = byMonth.get(key).allExpenses;
+        m.allExpenses.forEach(e => target.push(Object.assign({ store: s.storeName }, e)));
+      });
+    });
+
+    const months = Array.from(byMonth.values()).sort((a, b) => a.monthNum - b.monthNum);
+    months.forEach(m => {
+      m.allExpenses.sort((a, b) => b.total - a.total);
+      const groups = groupExpenses(m.allExpenses);
+      m.transactionCount = m.allExpenses.length;
+      m.uniqueItemCount = groups.length;
+      m.totalPengeluaran = m.allExpenses.reduce((t, e) => t + e.total, 0);
+      m.top3Grouped = groups.slice(0, 3);
+      m.top3Transactions = m.allExpenses.slice(0, 3);
+    });
+
+    const active = months.filter(m => m.totalPengeluaran > 0);
+    const grandTotal = months.reduce((t, m) => t + m.totalPengeluaran, 0);
+    let peakMonth = null, top = null;
+    active.forEach(m => {
+      if (!peakMonth || m.totalPengeluaran > peakMonth.total) peakMonth = { label: m.monthLabel, total: m.totalPengeluaran };
+      const g = m.top3Grouped[0];
+      if (g && (!top || g.total > top.total)) top = { rincian: g.rincian, frekuensi: g.frekuensi, monthLabel: m.monthLabel, total: g.total };
+    });
+
+    return {
+      isAll: true, months: months, stores: stores, failedStores: failed, skippedSheets: skipped,
+      grandTotal: grandTotal, avgMonthly: active.length ? grandTotal / active.length : 0,
+      activeMonthCount: active.length, peakMonth: peakMonth, highestGroupedItem: top, filter: filter
+    };
+  }
+
+  async function cariData() {
     const sel = document.getElementById('storeSelect');
     const fileId = sel.value;
     if (!fileId) { alert('Silakan pilih store terlebih dahulu.'); return; }
-    const storeName = sel.options[sel.selectedIndex].text;
-    const filter = getFilter();
+    const isAll = fileId === ALL_STORES;
+    const storeName = isAll ? 'All Store' : sel.options[sel.selectedIndex].text;
+    const filter = JSON.parse(JSON.stringify(getFilter())); // salinan, aman walau pilihan diubah saat proses
     lastFilterLabel = filterLabel(filter);
     document.getElementById('emptyState').style.display = 'none';
     document.getElementById('dashboardContent').style.display = 'none';
+    document.getElementById('monthFilterWrap').style.display = 'none';
+    document.getElementById('activeStoreBadge').textContent = '';
     document.getElementById('loaderState').style.display = 'block';
-    analyzing = true; refreshRunBtn();
+    setLoader('Memindai seluruh sheet bulan...', 'Mengelompokkan barang sejenis & menyusun peringkat Top 3.');
+    currentData = null;
+    setBusy(true);
 
-    google.script.run
-      .withSuccessHandler(function (res) {
-        document.getElementById('loaderState').style.display = 'none';
-        analyzing = false; refreshRunBtn();
-        currentData = Object.assign({ storeName: storeName, filterLabel: lastFilterLabel }, res);
-        selectedMonthFilter = 'ALL';
-        renderDashboard();
-      })
-      .withFailureHandler(function (err) {
-        document.getElementById('loaderState').style.display = 'none';
-        analyzing = false; refreshRunBtn();
-        document.getElementById('emptyState').style.display = 'block';
-        alert('Gagal menganalisis store: ' + err.message);
-      })
-      .analyzeStoreExpenses(fileId, filter);
+    try {
+      const res = isAll ? await fetchAllStores(filter) : await fetchStore(fileId, filter);
+      currentData = Object.assign({ storeName: storeName, filterLabel: lastFilterLabel }, res);
+      selectedMonthFilter = 'ALL';
+      renderDashboard();
+    } catch (err) {
+      currentData = null;
+      document.getElementById('emptyState').style.display = 'block';
+      alert('Gagal menganalisis: ' + ((err && err.message) || err));
+    } finally {
+      document.getElementById('loaderState').style.display = 'none';
+      setBusy(false);
+    }
+  }
+
+  function renderStoreTable() {
+    const panel = document.getElementById('storePanel');
+    if (!currentData.isAll) { panel.style.display = 'none'; return; }
+    panel.style.display = 'block';
+    const sel = selectedMonthFilter === 'ALL' ? null : currentData.months[+selectedMonthFilter];
+    const rows = currentData.stores.map(s => {
+      const months = s.result.months.filter(m => !sel || (sel.monthNum < 99 ? m.monthNum === sel.monthNum : m.monthLabel === sel.monthLabel));
+      return {
+        name: s.storeName,
+        trx: months.reduce((t, m) => t + m.transactionCount, 0),
+        total: months.reduce((t, m) => t + m.totalPengeluaran, 0)
+      };
+    }).sort((a, b) => b.total - a.total);
+    const sum = rows.reduce((t, r) => t + r.total, 0);
+    document.getElementById('storePanelHint').textContent =
+      rows.length + ' store · ' + (sel ? sel.monthLabel : currentData.filterLabel);
+    document.getElementById('storeTableBody').innerHTML = rows.map((r, i) => {
+      const share = sum > 0 ? r.total / sum * 100 : 0;
+      return '<tr><td>' + (i + 1) + '</td><td><b>' + escapeHtml(r.name) + '</b></td><td class="num">' + r.trx +
+        '</td><td class="num" style="color:var(--amber);font-weight:700">' + formatRp(r.total) +
+        '</td><td class="num">' + share.toFixed(1) + '%</td><td style="width:22%"><div class="sbar"><i style="width:' + share + '%"></i></div></td></tr>';
+    }).join('');
   }
 
   function renderDashboard() {
@@ -596,12 +773,16 @@
       '● STORE: ' + currentData.storeName + '  |  PERIODE: ' + currentData.filterLabel;
 
     const nt = document.getElementById('notice');
-    if (currentData.skippedSheets && currentData.skippedSheets.length) {
-      nt.style.display = 'block';
-      nt.textContent = '⚠ Tab dilewati karena bulannya tidak terdeteksi: ' + currentData.skippedSheets.join(', ');
-    } else {
-      nt.style.display = 'none';
+    const warns = [];
+    if (currentData.failedStores && currentData.failedStores.length) {
+      warns.push('⚠ TOTAL BELUM LENGKAP. Store gagal dibaca: ' +
+        currentData.failedStores.map(f => f.storeName + ' (' + f.message + ')').join(', '));
     }
+    if (currentData.skippedSheets && currentData.skippedSheets.length) {
+      warns.push('⚠ Tab dilewati karena bulannya tidak terdeteksi: ' + currentData.skippedSheets.join(', '));
+    }
+    nt.style.display = warns.length ? 'block' : 'none';
+    nt.textContent = warns.join(' | ');
 
     const mf = document.getElementById('monthFilter');
     mf.innerHTML = '<option value="ALL">Semua Bulan (' + currentData.months.length + ')</option>';
@@ -633,6 +814,7 @@
       document.getElementById('kpiMaxTxDesc').textContent = '-';
     }
     renderChart();
+    renderStoreTable();
     renderMonthCards();
   }
 
@@ -756,10 +938,11 @@
     if (item.frekuensi > 1) meta.push('rata² ' + formatRp(avg));
     if (rangeTxt) meta.push(rangeTxt);
     if (ket) meta.push(escapeHtml(ket));
+    if (currentData.isAll) meta.unshift(new Set(item.details.map(d => d.store)).size + ' store');
 
     const chips = item.details.map(d => {
       const dy = dayOf(d.tanggal);
-      return '<span class="chip"><b>' + (dy !== null ? pad2(dy) : escapeHtml(d.tanggal)) + '</b>' + formatShortRp(d.total) + '</span>';
+      return '<span class="chip" title="' + escapeHtml(d.store || '') + '"><b>' + (dy !== null ? pad2(dy) : escapeHtml(d.tanggal)) + '</b>' + formatShortRp(d.total) + '</span>';
     }).join('');
 
     return '' +
@@ -786,6 +969,7 @@
     const share = monthTotal > 0 ? Math.round((item.total / monthTotal) * 100) : 0;
     const dy = dayOf(item.tanggal);
     const meta = [];
+    if (item.store) meta.push(escapeHtml(item.store));
     meta.push('tgl ' + (dy !== null ? dy : escapeHtml(item.tanggal)));
     if (item.qty > 1) meta.push('qty ' + item.qty);
     if (item.ket && item.ket !== '-') meta.push(escapeHtml(item.ket));
@@ -846,10 +1030,14 @@
     document.getElementById('modalSub').textContent = formatRp(m.totalPengeluaran) + ' · ' + m.transactionCount + ' trx';
     const tb = document.getElementById('modalTableBody');
     tb.innerHTML = '';
+    const all = !!currentData.isAll;
+    document.getElementById('modalHead').innerHTML = '<th>#</th>' + (all ? '<th>Store</th>' : '') +
+      '<th>Tanggal</th><th>Rincian</th><th>Ket</th><th style="text-align:right">Qty</th><th style="text-align:right">Nominal</th>';
     m.allExpenses.forEach((it, i) => {
       const tr = document.createElement('tr');
       tr.innerHTML =
         '<td>' + (i + 1) + '</td>' +
+        (all ? '<td>' + escapeHtml(it.store) + '</td>' : '') +
         '<td style="white-space:nowrap">' + escapeHtml(it.tanggal) + '</td>' +
         '<td><b>' + escapeHtml(it.rincian) + '</b></td>' +
         '<td>' + escapeHtml(it.ket) + '</td>' +
@@ -863,6 +1051,165 @@
   function closeModal(e) {
     if (!e || e.target === document.getElementById('detailModal')) {
       document.getElementById('detailModal').style.display = 'none';
+    }
+  }
+
+  /* ================= EXPORT EXCEL ================= */
+  const EXCELJS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
+  const RP_FORMAT = '"Rp" #,##0';
+
+  function loadExcelJs() {
+    if (window.ExcelJS) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const sc = document.createElement('script');
+      sc.src = EXCELJS_URL;
+      sc.onload = resolve;
+      sc.onerror = () => { sc.remove(); reject(new Error('Library Excel tidak bisa dimuat. Cek koneksi internet.')); };
+      document.head.appendChild(sc);
+    });
+  }
+
+  function styleHeader(row) {
+    row.eachCell(c => {
+      c.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF14532D' } };
+      c.alignment = { vertical: 'middle' };
+    });
+  }
+  function addTableSheet(wb, name, cols, rows) {
+    const ws = wb.addWorksheet(name, { views: [{ state: 'frozen', ySplit: 1 }] });
+    ws.columns = cols.map(c => ({ header: c[0], width: c[1], style: c[2] ? { numFmt: c[2] } : {} }));
+    rows.forEach(r => ws.addRow(r));
+    styleHeader(ws.getRow(1));
+    ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: cols.length } };
+    return ws;
+  }
+  const sumCell = (col, first, last, result) =>
+    last >= first ? { formula: 'SUM(' + col + first + ':' + col + last + ')', result: result } : 0;
+
+  function buildWorkbook(data) {
+    const wb = new ExcelJS.Workbook();
+    const monthKey = m => m.monthNum < 99 ? m.monthNum : m.monthLabel;
+    const stores = data.isAll ? data.stores.map(s => ({ name: s.storeName, months: s.result.months }))
+                              : [{ name: data.storeName, months: data.months }];
+
+    // 1. Ringkasan
+    const rs = wb.addWorksheet('Ringkasan');
+    rs.columns = [{ width: 24 }, { width: 20 }, { width: 22 }];
+    rs.addRow(['PAC - Petty cash Analytics & Control']).font = { bold: true, size: 14 };
+    rs.addRow(['Store', data.isAll ? 'All Store (' + stores.length + ' store)' : data.storeName]);
+    rs.addRow(['Periode', data.filterLabel]);
+    rs.addRow(['Diunduh', new Date().toLocaleString('id-ID')]);
+    rs.addRow([]);
+    styleHeader(rs.addRow(['Bulan', 'Jumlah Transaksi', 'Total Pengeluaran']));
+    const first = rs.rowCount + 1;
+    data.months.forEach(m => {
+      rs.addRow([m.monthLabel, m.transactionCount, m.totalPengeluaran]).getCell(3).numFmt = RP_FORMAT;
+    });
+    const last = rs.rowCount;
+    const tot = rs.addRow(['TOTAL',
+      sumCell('B', first, last, data.months.reduce((t, m) => t + m.transactionCount, 0)),
+      sumCell('C', first, last, data.grandTotal)]);
+    tot.font = { bold: true };
+    tot.getCell(3).numFmt = RP_FORMAT;
+    rs.addRow(['Rata-rata / Bulan', '', data.avgMonthly]).getCell(3).numFmt = RP_FORMAT;
+    if (data.failedStores && data.failedStores.length) {
+      rs.addRow([]);
+      rs.addRow(['PERHATIAN: total belum lengkap, store berikut gagal dibaca:']).font = { bold: true, color: { argb: 'FFB91C1C' } };
+      data.failedStores.forEach(f => rs.addRow([f.storeName, f.message]));
+    }
+    if (data.skippedSheets && data.skippedSheets.length) {
+      rs.addRow([]);
+      rs.addRow(['Tab dilewati (bulan tidak terdeteksi):']).font = { bold: true };
+      data.skippedSheets.forEach(t => rs.addRow([t]));
+    }
+
+    // 2. Matriks Store x Bulan (khusus All Store)
+    if (data.isAll) {
+      const n = data.months.length;
+      const cols = [['Store', 28]].concat(data.months.map(m => [m.monthLabel, 16, RP_FORMAT]), [['Total', 18, RP_FORMAT]]);
+      const rows = stores.map(s => [s.name].concat(data.months.map(dm =>
+        s.months.filter(m => monthKey(m) === monthKey(dm)).reduce((t, m) => t + m.totalPengeluaran, 0))));
+      const total = r => r.slice(1).reduce((t, v) => t + v, 0);
+      rows.sort((a, b) => total(b) - total(a));
+      const ws = addTableSheet(wb, 'Per Store', cols, rows);
+      if (n) {
+        const lastMonthCol = ws.getColumn(n + 1).letter;
+        rows.forEach((r, i) => {
+          ws.getCell(i + 2, n + 2).value = { formula: 'SUM(B' + (i + 2) + ':' + lastMonthCol + (i + 2) + ')', result: total(r) };
+        });
+        const foot = ws.addRow(['TOTAL']);
+        for (let c = 2; c <= n + 2; c++) {
+          const colTotal = c === n + 2 ? data.grandTotal : data.months[c - 2].totalPengeluaran;
+          foot.getCell(c).value = sumCell(ws.getColumn(c).letter, 2, rows.length + 1, colTotal);
+        }
+        foot.font = { bold: true };
+      }
+    }
+
+    // 3 & 4. Top 3
+    const scopes = data.isAll ? [{ name: 'Gabungan', months: data.months }].concat(stores) : stores;
+    const groupRows = [], txRows = [];
+    scopes.forEach(s => s.months.forEach(m => {
+      const share = v => m.totalPengeluaran > 0 ? v / m.totalPengeluaran : 0;
+      m.top3Grouped.forEach((g, i) => groupRows.push(
+        [s.name, m.monthLabel, i + 1, g.rincian, g.frekuensi, g.total, share(g.total)]));
+      m.top3Transactions.forEach((t, i) => txRows.push(
+        [s.name, m.monthLabel, i + 1, t.tanggal, t.rincian, t.ket, t.qty, t.total, share(t.total)].concat(
+          data.isAll ? [t.store || s.name] : [])));
+    }));
+    addTableSheet(wb, 'Top 3 Akumulasi',
+      [['Cakupan', 26], ['Bulan', 14], ['Peringkat', 11], ['Kelompok Item', 30], ['Frekuensi', 11], ['Total', 18, RP_FORMAT], ['% dari Bulan', 15, '0.0%']],
+      groupRows);
+    addTableSheet(wb, 'Top 3 Transaksi',
+      [['Cakupan', 26], ['Bulan', 14], ['Peringkat', 11], ['Tanggal', 14], ['Rincian', 36], ['Ket', 28], ['Qty', 8], ['Nominal', 18, RP_FORMAT], ['% dari Bulan', 15, '0.0%']]
+        .concat(data.isAll ? [['Store Asal', 26]] : []),
+      txRows);
+
+    // 5. Semua transaksi
+    const detail = [];
+    stores.forEach(s => s.months.forEach(m => {
+      m.allExpenses.slice()
+        .sort((a, b) => (dayOf(a.tanggal) || 99) - (dayOf(b.tanggal) || 99))
+        .forEach(e => detail.push([s.name, m.monthLabel, e.tanggal, dayOf(e.tanggal), e.rincian, e.kelompok,
+          e.ket, e.kategori, e.qty, e.harga, e.total]));
+    }));
+    const ws = addTableSheet(wb, 'Transaksi',
+      [['Store', 26], ['Bulan', 14], ['Tanggal', 14], ['Hari ke-', 10], ['Rincian', 36], ['Kelompok', 22], ['Ket', 28], ['Kategori', 18], ['Qty', 8], ['Harga', 16, RP_FORMAT], ['Nominal', 18, RP_FORMAT]],
+      detail);
+    if (detail.length) {
+      const foot = ws.addRow([]);
+      foot.getCell(1).value = 'TOTAL (ikut filter)';
+      // SUBTOTAL: angka mengikuti filter yang dipasang di Excel
+      foot.getCell(11).value = { formula: 'SUBTOTAL(9,K2:K' + (detail.length + 1) + ')', result: data.grandTotal };
+      foot.font = { bold: true };
+      ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: detail.length + 1, column: 11 } };
+    }
+    return wb;
+  }
+
+  async function downloadExcel() {
+    if (!currentData) return;
+    const data = currentData;
+    const btn = document.getElementById('excelBtn');
+    btn.disabled = true; btn.textContent = 'Menyiapkan Excel...';
+    try {
+      await loadExcelJs();
+      const buffer = await buildWorkbook(data).xlsx.writeBuffer();
+      const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      const clean = t => String(t).replace(/→/g, 'sd').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+      const now = new Date();
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'PAC_' + clean(data.storeName) + '_' + clean(data.filterLabel) + '_' +
+        now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate()) + '.xlsx';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (err) {
+      alert('Gagal membuat Excel: ' + ((err && err.message) || err));
+    } finally {
+      btn.textContent = '⤓ Download Excel';
+      btn.disabled = analyzing || !currentData;
     }
   }
 </script>
