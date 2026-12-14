@@ -370,6 +370,7 @@
           </div>
         </section>
 
+        <div class="panel-h" id="cardsTitle" style="display:none;"><b>▮ Top 3 per Store</b><span id="cardsHint"></span></div>
         <section class="months" id="monthGrid"></section>
       </div>
     </div>
@@ -402,6 +403,7 @@
   const ALL_STORES = '__ALL__';
   const PARALLEL_STORES = 3; // jumlah store yang dibaca bersamaan
   let storeList = [];
+  let currentCards = [];
 
   function formatRp(n) { return 'Rp ' + Math.round(n || 0).toLocaleString('id-ID'); }
   function formatShortRp(n) {
@@ -759,6 +761,7 @@
     const rows = currentData.stores.map(s => {
       const months = s.result.months.filter(m => !sel || (sel.monthNum < 99 ? m.monthNum === sel.monthNum : m.monthLabel === sel.monthLabel));
       return {
+        months: months,
         name: s.storeName,
         trx: months.reduce((t, m) => t + m.transactionCount, 0),
         total: months.reduce((t, m) => t + m.totalPengeluaran, 0)
@@ -767,14 +770,44 @@
     return { rows: rows, label: sel ? sel.monthLabel : currentData.filterLabel };
   }
 
+  // kartu Top 3; dipakai web dan PDF supaya isinya sama
+  function buildCards() {
+    if (!currentData.isAll) {
+      return currentData.months
+        .filter((m, i) => selectedMonthFilter === 'ALL' || String(i) === selectedMonthFilter)
+        .map(m => Object.assign({}, m, {
+          no: m.monthNum < 99 ? pad2(m.monthNum) : '#',
+          title: m.monthLabel,
+          fileName: m.originalSheetName
+        }));
+    }
+    // All Store: satu kartu per store, digabung untuk seluruh bulan yang dipilih
+    const ranking = storeRanking();
+    return ranking.rows.map((r, i) => {
+      const expenses = [];
+      r.months.forEach(m => m.allExpenses.forEach(e => expenses.push(Object.assign({ bulan: m.monthShort }, e))));
+      expenses.sort((a, b) => b.total - a.total);
+      const groups = groupExpenses(expenses);
+      return {
+        no: pad2(i + 1), title: r.name, fileName: r.name, periode: ranking.label,
+        transactionCount: expenses.length, uniqueItemCount: groups.length, totalPengeluaran: r.total,
+        top3Grouped: groups.slice(0, 3), top3Transactions: expenses.slice(0, 3), allExpenses: expenses
+      };
+    });
+  }
+  function scrollToCard(i) {
+    const t = document.getElementById('month-card-' + i);
+    if (t) t.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
   function renderStoreChart() {
     const chart = document.getElementById('barChart');
     const r = storeRanking();
     document.getElementById('chartTitle').textContent = '▮ Peringkat Pengeluaran Store · ' + r.label;
-    document.getElementById('chartHint').textContent = r.rows.length + ' store · terbesar → terkecil';
+    document.getElementById('chartHint').textContent = r.rows.length + ' store · terbesar → terkecil · klik untuk lihat Top 3';
     const max = Math.max.apply(null, r.rows.map(x => x.total).concat([1]));
     chart.innerHTML = r.rows.map((x, i) =>
-      '<div class="hrow" title="' + escapeHtml(x.name) + ' · ' + formatRp(x.total) + '">' +
+      '<div class="hrow" style="cursor:pointer" onclick="scrollToCard(' + i + ')" title="' + escapeHtml(x.name) + ' · ' + formatRp(x.total) + '">' +
         '<div class="hn">' + (i + 1) + '</div>' +
         '<div class="hl">' + escapeHtml(x.name) + '</div>' +
         '<div class="ht"><i style="width:' + (x.total / max * 100) + '%"></i></div>' +
@@ -947,7 +980,7 @@
       if (daily) col.style.minWidth = it.many ? '20px' : '34px';
       if (weekly) col.style.minWidth = '84px';
       col.onclick = function () {
-        const t = document.getElementById('month-card-' + it.idx);
+        const t = document.getElementById('month-card-' + (selectedMonthFilter === 'ALL' ? it.idx : 0));
         if (t) t.scrollIntoView({ behavior: 'smooth', block: 'center' });
       };
       col.innerHTML =
@@ -966,17 +999,17 @@
     const min = Math.min.apply(null, days), max = Math.max.apply(null, days);
     const ket = topKet(item.details);
     const meta = [];
-    if (currentData.isAll) meta.push(new Set(item.details.map(d => d.store)).size + ' store');
+    const bulan = new Set(item.details.map(d => d.bulan)).size;
     if (item.frekuensi > 1) meta.push('rata² ' + formatRp(avg));
-    if (days.length) meta.push(min === max ? 'tgl ' + min : 'tgl ' + min + '–' + max);
+    if (bulan > 1) meta.push(bulan + ' bulan'); // lintas bulan: rentang tanggal tidak bermakna
+    else if (days.length) meta.push(min === max ? 'tgl ' + min : 'tgl ' + min + '–' + max);
     if (ket) meta.push(ket);
     return meta;
   }
   function txMeta(item) {
     const dy = dayOf(item.tanggal);
     const meta = [];
-    if (item.store) meta.push(item.store);
-    meta.push('tgl ' + (dy !== null ? dy : item.tanggal));
+    meta.push('tgl ' + (dy !== null ? dy + (item.bulan ? ' ' + item.bulan : '') : item.tanggal));
     if (item.qty > 1) meta.push('qty ' + item.qty);
     if (item.ket && item.ket !== '-') meta.push(item.ket);
     return meta;
@@ -988,7 +1021,7 @@
 
     const chips = item.details.map(d => {
       const dy = dayOf(d.tanggal);
-      return '<span class="chip" title="' + escapeHtml(d.store || '') + '"><b>' + (dy !== null ? pad2(dy) : escapeHtml(d.tanggal)) + '</b>' + formatShortRp(d.total) + '</span>';
+      return '<span class="chip"><b>' + (dy !== null ? pad2(dy) + (d.bulan ? ' ' + escapeHtml(d.bulan) : '') : escapeHtml(d.tanggal)) + '</b>' + formatShortRp(d.total) + '</span>';
     }).join('');
 
     return '' +
@@ -1029,15 +1062,19 @@
   function renderMonthCards() {
     const grid = document.getElementById('monthGrid');
     grid.innerHTML = '';
-    const list = currentData.months
-      .map((m, idx) => Object.assign({}, m, { origIdx: idx }))
-      .filter(m => selectedMonthFilter === 'ALL' || String(m.origIdx) === selectedMonthFilter);
+    currentCards = buildCards();
+    const title = document.getElementById('cardsTitle');
+    title.style.display = currentData.isAll ? 'flex' : 'none';
+    if (currentData.isAll) {
+      document.getElementById('cardsHint').textContent =
+        currentCards.length + ' store · ' + (currentCards.length ? currentCards[0].periode : '');
+    }
 
-    list.forEach(m => {
+    currentCards.forEach((m, cardIdx) => {
       const items = rankMode === 'group' ? m.top3Grouped : m.top3Transactions;
       let html = '';
       if (!items || items.length === 0) {
-        html = '<div class="empty">Belum ada transaksi pengeluaran di bulan ini.</div>';
+        html = '<div class="empty">Belum ada transaksi pengeluaran di periode ini.</div>';
       } else {
         items.forEach((it, i) => {
           html += rankMode === 'group' ? rowGroup(it, i, m.totalPengeluaran) : rowTx(it, i, m.totalPengeluaran);
@@ -1046,39 +1083,36 @@
 
       const card = document.createElement('article');
       card.className = 'mcard';
-      card.id = 'month-card-' + m.origIdx;
+      card.id = 'month-card-' + cardIdx;
       card.innerHTML =
         '<div class="mbar"><div class="dots"><i></i><i></i><i></i></div>' +
-          '<span class="fn">' + escapeHtml(m.originalSheetName.toLowerCase().replace(/\s+/g, '_')) + '.dat</span></div>' +
+          '<span class="fn">' + escapeHtml(m.fileName.toLowerCase().replace(/\s+/g, '_')) + '.dat</span></div>' +
         '<div class="mhead">' +
-          '<div><div class="mname"><span class="no">' + (m.monthNum < 99 ? pad2(m.monthNum) : '#') + '</span>' +
-            '<h2>' + escapeHtml(m.monthLabel) + '</h2></div>' +
+          '<div style="min-width:0"><div class="mname"><span class="no">' + m.no + '</span>' +
+            '<h2>' + escapeHtml(m.title) + '</h2></div>' +
             '<div class="msub">' + m.transactionCount + ' transaksi · ' + m.uniqueItemCount + ' kelompok item</div></div>' +
           '<div class="mtotal"><small>Total</small><strong>' + formatRp(m.totalPengeluaran) + '</strong></div>' +
         '</div>' +
         '<div class="rows">' + html + '</div>' +
         '<div class="mfoot"><span>' + (rankMode === 'group' ? 'Urut: akumulasi item terbesar' : 'Urut: transaksi tunggal terbesar') + '</span>' +
-          (m.transactionCount > 0 ? '<button class="link" onclick="openMonthModal(' + m.origIdx + ')">Lihat semua (' + m.transactionCount + ') →</button>' : '') +
+          (m.transactionCount > 0 ? '<button class="link" onclick="openMonthModal(' + cardIdx + ')">Lihat semua (' + m.transactionCount + ') →</button>' : '') +
         '</div>';
       grid.appendChild(card);
     });
   }
 
   function openMonthModal(idx) {
-    const m = currentData.months[idx];
+    const m = currentCards[idx];
     if (!m) return;
-    document.getElementById('modalTitle').textContent = currentData.storeName + ' — ' + m.monthLabel;
+    document.getElementById('modalTitle').textContent = currentData.isAll ? m.title + ' — ' + m.periode : currentData.storeName + ' — ' + m.title;
     document.getElementById('modalSub').textContent = formatRp(m.totalPengeluaran) + ' · ' + m.transactionCount + ' trx';
     const tb = document.getElementById('modalTableBody');
     tb.innerHTML = '';
-    const all = !!currentData.isAll;
-    document.getElementById('modalHead').innerHTML = '<th>#</th>' + (all ? '<th>Store</th>' : '') +
-      '<th>Tanggal</th><th>Rincian</th><th>Ket</th><th style="text-align:right">Qty</th><th style="text-align:right">Nominal</th>';
+    document.getElementById('modalHead').innerHTML = '<th>#</th><th>Tanggal</th><th>Rincian</th><th>Ket</th><th style="text-align:right">Qty</th><th style="text-align:right">Nominal</th>';
     m.allExpenses.forEach((it, i) => {
       const tr = document.createElement('tr');
       tr.innerHTML =
         '<td>' + (i + 1) + '</td>' +
-        (all ? '<td>' + escapeHtml(it.store) + '</td>' : '') +
         '<td style="white-space:nowrap">' + escapeHtml(it.tanggal) + '</td>' +
         '<td><b>' + escapeHtml(it.rincian) + '</b></td>' +
         '<td>' + escapeHtml(it.ket) + '</td>' +
@@ -1447,26 +1481,27 @@
       y += 58;
     }
 
-    /* ---- kartu per bulan, mengikuti mode Top 3 & "Tampilkan Bulan" di web ---- */
-    const months = data.months.filter((m, i) => selectedMonthFilter === 'ALL' || String(i) === selectedMonthFilter);
+    /* ---- kartu Top 3 (per bulan / per store), sama dengan di web ---- */
+    const cards = buildCards();
     const isGroup = rankMode === 'group';
-    heading(isGroup ? 'Top 3 Akumulasi Item' : 'Top 3 Per Transaksi',
+    const mode = isGroup ? 'Top 3 Akumulasi Item' : 'Top 3 Per Transaksi';
+    heading(data.isAll ? mode + ' per Store' : mode,
       isGroup ? 'Urut: akumulasi item terbesar' : 'Urut: transaksi tunggal terbesar', 46);
-    months.forEach(m => {
+    cards.forEach(m => {
       const items = isGroup ? m.top3Grouped : m.top3Transactions;
       const h = 15 + Math.max(items.length, 1) * 13;
       need(h);
       box(M, y, CW, h, PDF.white, PDF.line);
       box(M + 0.3, y + 0.3, CW - 0.6, 12.4, PDF.soft, null, 1.6);
-      style(9, true, PDF.green); text(m.monthNum < 99 ? pad2(m.monthNum) : '#', M + 4, y + 6);
-      style(11.5, true); text(m.monthLabel, M + 12, y + 6);
+      style(9, true, PDF.green); text(m.no, M + 4, y + 6);
+      style(11.5, true); doc.text(fit(m.title, 118), M + 12, y + 6);
       style(7, false, PDF.mute); text(m.transactionCount + ' transaksi · ' + m.uniqueItemCount + ' kelompok item', M + 12, y + 10.3);
       text('TOTAL', W - M - 4, y + 4.8, { align: 'right' });
       style(11.5, true, PDF.amber); text(formatRp(m.totalPengeluaran), W - M - 4, y + 10.3, { align: 'right' });
 
       let ry = y + 14.5;
       if (!items.length) {
-        style(8, false, PDF.mute); text('Belum ada transaksi pengeluaran di bulan ini.', W / 2, ry + 6, { align: 'center' });
+        style(8, false, PDF.mute); text('Belum ada transaksi pengeluaran di periode ini.', W / 2, ry + 6, { align: 'center' });
       }
       items.forEach((it, i) => {
         const share = m.totalPengeluaran > 0 ? Math.round(it.total / m.totalPengeluaran * 100) : 0;
