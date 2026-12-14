@@ -959,20 +959,32 @@
     });
   }
 
-  function rowGroup(item, i, monthTotal) {
-    const share = monthTotal > 0 ? Math.round((item.total / monthTotal) * 100) : 0;
+  // keterangan di bawah nama item; dipakai web dan PDF supaya teksnya sama
+  function groupMeta(item) {
     const avg = item.frekuensi > 0 ? item.total / item.frekuensi : 0;
     const days = item.details.map(d => dayOf(d.tanggal)).filter(d => d !== null);
-    const rangeTxt = days.length ? (Math.min.apply(null, days) === Math.max.apply(null, days)
-      ? 'tgl ' + Math.min.apply(null, days)
-      : 'tgl ' + Math.min.apply(null, days) + '–' + Math.max.apply(null, days)) : '';
+    const min = Math.min.apply(null, days), max = Math.max.apply(null, days);
     const ket = topKet(item.details);
-
     const meta = [];
+    if (currentData.isAll) meta.push(new Set(item.details.map(d => d.store)).size + ' store');
     if (item.frekuensi > 1) meta.push('rata² ' + formatRp(avg));
-    if (rangeTxt) meta.push(rangeTxt);
-    if (ket) meta.push(escapeHtml(ket));
-    if (currentData.isAll) meta.unshift(new Set(item.details.map(d => d.store)).size + ' store');
+    if (days.length) meta.push(min === max ? 'tgl ' + min : 'tgl ' + min + '–' + max);
+    if (ket) meta.push(ket);
+    return meta;
+  }
+  function txMeta(item) {
+    const dy = dayOf(item.tanggal);
+    const meta = [];
+    if (item.store) meta.push(item.store);
+    meta.push('tgl ' + (dy !== null ? dy : item.tanggal));
+    if (item.qty > 1) meta.push('qty ' + item.qty);
+    if (item.ket && item.ket !== '-') meta.push(item.ket);
+    return meta;
+  }
+
+  function rowGroup(item, i, monthTotal) {
+    const share = monthTotal > 0 ? Math.round((item.total / monthTotal) * 100) : 0;
+    const meta = groupMeta(item).map(escapeHtml);
 
     const chips = item.details.map(d => {
       const dy = dayOf(d.tanggal);
@@ -1001,12 +1013,7 @@
 
   function rowTx(item, i, monthTotal) {
     const share = monthTotal > 0 ? Math.round((item.total / monthTotal) * 100) : 0;
-    const dy = dayOf(item.tanggal);
-    const meta = [];
-    if (item.store) meta.push(escapeHtml(item.store));
-    meta.push('tgl ' + (dy !== null ? dy : escapeHtml(item.tanggal)));
-    if (item.qty > 1) meta.push('qty ' + item.qty);
-    if (item.ket && item.ket !== '-') meta.push(escapeHtml(item.ket));
+    const meta = txMeta(item).map(escapeHtml);
     return '' +
       '<div class="row" style="padding:10px 12px 11px;">' +
         '<div class="r1">' +
@@ -1255,99 +1262,240 @@
   /* ================= EXPORT PDF ================= */
   const JSPDF_URL = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
   const AUTOTABLE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js';
+  // font yang sama dengan tampilan web
+  const FONT_BASE = 'https://cdn.jsdelivr.net/npm/@expo-google-fonts/jetbrains-mono@0.4.1/';
+  let pdfFonts = null;
+
+  async function fetchBase64(url) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('Font tidak bisa dimuat');
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
 
   async function loadJsPdf() {
     if (!window.jspdf) await loadScript(JSPDF_URL);
     if (!window.jspdf.jsPDF.API.autoTable) await loadScript(AUTOTABLE_URL);
+    if (!pdfFonts) {
+      try {
+        pdfFonts = await Promise.all([fetchBase64(FONT_BASE + '400Regular/JetBrainsMono_400Regular.ttf'), fetchBase64(FONT_BASE + '700Bold/JetBrainsMono_700Bold.ttf')]);
+      } catch (e) { pdfFonts = null; } // gagal: pakai font bawaan PDF
+    }
   }
-  // font bawaan PDF tidak punya panah, tanda pisah panjang, emoji, dll.
-  function pdfText(v) {
-    return String(v == null ? '' : v).replace(/→/g, 's/d').replace(/[–—]/g, '-').replace(/[^\x20-\x7E\xA0-\xFF]/g, '?');
-  }
+
+  // warna: versi terang dari tema web supaya enak dibaca & hemat tinta
+  const PDF = {
+    dark: [15, 40, 33], green: [22, 128, 70], bright: [74, 222, 128], soft: [240, 247, 243],
+    line: [214, 228, 220], text: [24, 36, 31], mute: [100, 120, 111], amber: [161, 98, 7],
+    red: [185, 28, 28], white: [255, 255, 255],
+    rank: [[[161, 98, 7], [254, 243, 199]], [[71, 85, 105], [226, 232, 240]], [[194, 65, 12], [255, 237, 213]]]
+  };
 
   function buildPdf(data) {
-    const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-    const M = 12;
-    const width = doc.internal.pageSize.getWidth();
-    const height = doc.internal.pageSize.getHeight();
-    let y = 16;
+    const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    let font = 'helvetica';
+    if (pdfFonts) {
+      doc.addFileToVFS('jbm-r.ttf', pdfFonts[0]); doc.addFont('jbm-r.ttf', 'jbm', 'normal');
+      doc.addFileToVFS('jbm-b.ttf', pdfFonts[1]); doc.addFont('jbm-b.ttf', 'jbm', 'bold');
+      font = 'jbm';
+    }
+    // buang karakter yang tidak ada di font (emoji dll.)
+    const clean = v => {
+      let t = String(v == null ? '' : v);
+      if (font === 'helvetica') t = t.replace(/→/g, 's/d').replace(/[–—]/g, '-');
+      return t.replace(font === 'jbm' ? /[^\x20-\x7E -ɏ‐-‧←-↓]/g : /[^\x20-\x7E\xA0-\xFF]/g, '?');
+    };
+    const M = 14, W = 210, H = 297, CW = W - M * 2, BOTTOM = H - 16;
+    let y = 0;
 
-    const line = (text, size, bold, color) => {
-      doc.setFont('helvetica', bold ? 'bold' : 'normal');
+    const style = (size, bold, color) => {
+      doc.setFont(font, bold ? 'bold' : 'normal');
       doc.setFontSize(size);
-      doc.setTextColor.apply(doc, color || [30, 30, 30]);
-      doc.splitTextToSize(pdfText(text), width - M * 2).forEach(t => {
-        if (y > height - 14) { doc.addPage(); y = 16; }
-        doc.text(t, M, y);
-        y += size * 0.5;
-      });
+      doc.setTextColor.apply(doc, color || PDF.text);
     };
-    // right = nomor kolom yang rata kanan
-    const table = (title, head, body, right, foot) => {
-      if (y > height - 40) { doc.addPage(); y = 16; }
-      y += 4;
-      line(title, 12, true);
-      const columnStyles = {};
-      right.forEach(i => columnStyles[i] = { halign: 'right' });
-      doc.autoTable({
-        startY: y - 2, margin: { left: M, right: M, bottom: 14 },
-        head: [head], body: body.map(r => r.map(pdfText)),
-        foot: foot ? [foot.map(pdfText)] : undefined, showFoot: 'lastPage',
-        styles: { fontSize: 8.5, cellPadding: 1.6, overflow: 'linebreak' },
-        headStyles: { fillColor: [20, 83, 45], textColor: 255 },
-        footStyles: { fillColor: [226, 240, 231], textColor: 20, fontStyle: 'bold' },
-        columnStyles: columnStyles,
-        didParseCell: h => { if (h.section !== 'body' && right.indexOf(h.column.index) !== -1) h.cell.styles.halign = 'right'; }
-      });
-      y = doc.lastAutoTable.finalY + 4;
+    const text = (t, x, ty, opt) => doc.text(clean(t), x, ty, opt);
+    // potong teks yang kepanjangan
+    const fit = (t, w) => {
+      let s = clean(t);
+      if (doc.getTextWidth(s) <= w) return s;
+      while (s.length > 1 && doc.getTextWidth(s + '...') > w) s = s.slice(0, -1);
+      return s + '...';
+    };
+    const box = (x, by, w, h, fill, stroke, r) => {
+      if (fill) doc.setFillColor.apply(doc, fill);
+      if (stroke) { doc.setDrawColor.apply(doc, stroke); doc.setLineWidth(0.25); }
+      doc.roundedRect(x, by, w, h, r || 1.8, r || 1.8, fill && stroke ? 'FD' : fill ? 'F' : 'S');
+    };
+    const need = h => { if (y + h > BOTTOM) { doc.addPage(); y = 16; return true; } return false; };
+    const heading = (title, hint, keep) => {
+      need(10 + (keep || 0));
+      box(M, y, 1.4, 5.2, PDF.green, null, 0.4);
+      style(11.5, true); text(title, M + 4, y + 4.1);
+      if (hint) { style(7.5, false, PDF.mute); text(hint, W - M, y + 4, { align: 'right' }); }
+      y += 9;
     };
 
-    line('PAC - Petty cash Analytics & Control', 16, true, [20, 83, 45]);
-    const storeText = data.isAll ? 'All Store (' + data.stores.length + ' store)' : data.storeName;
-    line('Store: ' + storeText + '   |   Periode: ' + data.filterLabel + '   |   Diunduh: ' + new Date().toLocaleString('id-ID'), 9.5);
+    /* ---- kop laporan ---- */
+    doc.setFillColor.apply(doc, PDF.dark); doc.rect(0, 0, W, 34, 'F');
+    doc.setFillColor.apply(doc, PDF.bright); doc.rect(0, 34, W, 1.2, 'F');
+    box(M, 8, 18, 18, [10, 22, 19], PDF.green, 2.5);
+    style(12, true, PDF.bright); text('PAC', M + 9, 18.8, { align: 'center' });
+    style(16, true, PDF.white); text('Petty cash ', M + 23, 15.5);
+    const tw = doc.getTextWidth('Petty cash ');
+    style(16, true, PDF.bright); text('Analytics & Control', M + 23 + tw, 15.5);
+    style(7.4, false, [170, 200, 188]);
+    text('Monitoring pengeluaran cash store · Top 3 per bulan', M + 23, 21);
+    text('Cash, Setoran & Selisih Kasir otomatis dikecualikan', M + 23, 25);
+    y = 41;
+
+    /* ---- identitas ---- */
+    const info = [['STORE', data.isAll ? 'All Store (' + data.stores.length + ' store)' : data.storeName, 76],
+      ['PERIODE', data.filterLabel, 62], ['DIUNDUH', new Date().toLocaleString('id-ID'), 44]];
+    let x = M;
+    info.forEach(i => {
+      style(7, false, PDF.mute); text(i[0], x, y);
+      style(9.5, true); doc.text(fit(i[1], i[2] - 3), x, y + 5);
+      x += i[2];
+    });
+    y += 10;
+
+    const warn = (msg, color, bg) => {
+      style(8, true, color);
+      const lines = doc.splitTextToSize(clean(msg), CW - 8);
+      const h = lines.length * 3.8 + 4;
+      need(h + 3);
+      box(M, y, CW, h, bg, color);
+      doc.text(lines, M + 4, y + 5);
+      y += h + 3;
+    };
     if (data.failedStores && data.failedStores.length) {
-      line('TOTAL BELUM LENGKAP. Store gagal dibaca: ' +
-        data.failedStores.map(f => f.storeName + ' (' + f.message + ')').join(', '), 9.5, true, [185, 28, 28]);
+      warn('TOTAL BELUM LENGKAP. Store gagal dibaca: ' +
+        data.failedStores.map(f => f.storeName + ' (' + f.message + ')').join(', '), PDF.red, [254, 242, 242]);
     }
     if (data.skippedSheets && data.skippedSheets.length) {
-      line('Tab dilewati karena bulannya tidak terdeteksi: ' + data.skippedSheets.join(', '), 9, false, [146, 98, 8]);
+      warn('Tab dilewati karena bulannya tidak terdeteksi: ' + data.skippedSheets.join(', '), PDF.amber, [255, 251, 235]);
     }
 
-    const trxTotal = data.months.reduce((t, m) => t + m.transactionCount, 0);
-    table('Ringkasan per Bulan', ['Bulan', 'Jumlah Transaksi', 'Total Pengeluaran'],
-      data.months.map(m => [m.monthLabel, m.transactionCount, formatRp(m.totalPengeluaran)]), [1, 2],
-      ['TOTAL', trxTotal, formatRp(data.grandTotal)]);
-    line('Rata-rata per bulan: ' + formatRp(data.avgMonthly), 9.5);
-
-    if (data.isAll) {
-      const rows = data.stores.map(s => ({
-        name: s.storeName,
-        trx: s.result.months.reduce((t, m) => t + m.transactionCount, 0),
-        total: s.result.months.reduce((t, m) => t + m.totalPengeluaran, 0)
-      })).sort((a, b) => b.total - a.total);
-      table('Peringkat Store', ['#', 'Store', 'Transaksi', 'Total', 'Porsi'],
-        rows.map((r, i) => [i + 1, r.name, r.trx, formatRp(r.total),
-          (data.grandTotal > 0 ? r.total / data.grandTotal * 100 : 0).toFixed(1) + '%']), [2, 3, 4]);
-    }
-
-    const share = (v, m) => (m.totalPengeluaran > 0 ? Math.round(v / m.totalPengeluaran * 100) : 0) + '%';
-    const groupRows = [], txRows = [];
-    data.months.forEach(m => {
-      m.top3Grouped.forEach((g, i) => groupRows.push(
-        [m.monthLabel, i + 1, g.rincian, g.frekuensi + 'x', formatRp(g.total), share(g.total, m)]));
-      m.top3Transactions.forEach((t, i) => txRows.push(
-        [m.monthLabel, i + 1].concat(data.isAll ? [t.store] : [],
-          [t.tanggal, t.rincian, t.ket, t.qty, formatRp(t.total)])));
+    /* ---- KPI, teks sama dengan kartu di web ---- */
+    const el = id => document.getElementById(id).textContent;
+    const kpis = [
+      ['TOTAL PENGELUARAN', el('kpiGrandTotal'), el('kpiMonthCount')],
+      ['RATA-RATA / BULAN', el('kpiAvgMonthly'), 'Dari bulan yang bertransaksi'],
+      ['BULAN TERTINGGI', el('kpiPeakMonth'), el('kpiPeakMonthVal')],
+      ['ITEM TERBESAR', el('kpiMaxTx'), el('kpiMaxTxDesc')]
+    ];
+    const kw = (CW - 4) / 2;
+    kpis.forEach((k, i) => {
+      const kx = M + (i % 2) * (kw + 4), ky = y + Math.floor(i / 2) * 23;
+      box(kx, ky, kw, 20, i === 0 ? PDF.soft : PDF.white, i === 0 ? PDF.green : PDF.line);
+      style(7, false, PDF.mute); text(k[0], kx + 4, ky + 5.5);
+      style(14, true, i === 0 ? PDF.green : PDF.text); doc.text(fit(k[1], kw - 8), kx + 4, ky + 12.5);
+      style(7.5, false, PDF.mute); doc.text(fit(k[2], kw - 8), kx + 4, ky + 17);
     });
-    table('Top 3 Akumulasi Item per Bulan', ['Bulan', 'Peringkat', 'Kelompok Item', 'Frekuensi', 'Total', '% Bulan'], groupRows, [3, 4, 5]);
-    const txHead = ['Bulan', 'Peringkat'].concat(data.isAll ? ['Store'] : [], ['Tanggal', 'Rincian', 'Ket', 'Qty', 'Nominal']);
-    table('Top 3 Transaksi per Bulan', txHead, txRows, [txHead.length - 2, txHead.length - 1]);
+    y += 49;
+
+    /* ---- grafik ---- */
+    const chartTitle = el('chartTitle').replace(/^▮\s*/, '');
+    if (data.isAll) {
+      const r = storeRanking();
+      heading(chartTitle, r.rows.length + ' store · terbesar → terkecil', 14);
+      const max = Math.max.apply(null, r.rows.map(s => s.total).concat([1]));
+      const sum = r.rows.reduce((t, s) => t + s.total, 0);
+      doc.autoTable({
+        startY: y, margin: { left: M, right: M, top: 16, bottom: 18 }, theme: 'plain',
+        head: [['#', 'Store', '', 'Transaksi', 'Total', 'Porsi']],
+        body: r.rows.map((s, i) => [i + 1, clean(s.name), '', s.trx, formatRp(s.total),
+          (sum > 0 ? s.total / sum * 100 : 0).toFixed(1) + '%']),
+        styles: { font: font, fontSize: 7.8, cellPadding: 1.8, textColor: PDF.text, valign: 'middle', lineColor: PDF.line, lineWidth: { bottom: 0.2 } },
+        headStyles: { fillColor: PDF.dark, textColor: PDF.white, fontStyle: 'bold' },
+        columnStyles: { 0: { cellWidth: 9 }, 1: { cellWidth: 48 }, 3: { cellWidth: 21, halign: 'right' },
+          4: { cellWidth: 31, halign: 'right', fontStyle: 'bold' }, 5: { cellWidth: 17, halign: 'right' } },
+        rowPageBreak: 'avoid',
+        didParseCell: h => { if (h.section === 'head' && h.column.index >= 3) h.cell.styles.halign = 'right'; },
+        didDrawCell: h => {
+          if (h.section !== 'body' || h.column.index !== 2) return;
+          const w = (h.cell.width - 4) * r.rows[h.row.index].total / max;
+          if (w > 0) { doc.setFillColor.apply(doc, PDF.green); doc.rect(h.cell.x + 2, h.cell.y + h.cell.height / 2 - 1.3, w, 2.6, 'F'); }
+        }
+      });
+      y = doc.lastAutoTable.finalY + 8;
+    } else {
+      // ambil batang langsung dari grafik di web, jadi bulan / minggu / tanggal otomatis sama
+      const bars = Array.from(document.querySelectorAll('#barChart .col')).map(c => ({
+        val: c.querySelector('.bv').textContent,
+        label: c.querySelector('.bl').textContent,
+        sub: c.querySelector('.bm') ? c.querySelector('.bm').textContent : '',
+        pct: c.querySelector('.bf').classList.contains('zero') ? 0 : parseFloat(c.querySelector('.bf').style.height) || 0
+      }));
+      heading(chartTitle, '', 52);
+      box(M, y, CW, 50, PDF.white, PDF.line);
+      const step = (CW - 8) / Math.max(bars.length, 1), bw = Math.min(step * 0.62, 14), base = y + 39;
+      const every = Math.max(1, Math.ceil(5 / step));
+      bars.forEach((b, i) => {
+        const cx = M + 4 + step * i + step / 2, bh = 29 * b.pct / 100;
+        doc.setFillColor.apply(doc, b.pct ? PDF.green : PDF.line);
+        doc.rect(cx - bw / 2, base - Math.max(bh, 0.6), bw, Math.max(bh, 0.6), 'F');
+        style(6.5, false, PDF.mute);
+        if (b.val && step >= 11) text(b.val, cx, base - Math.max(bh, 0.6) - 1.5, { align: 'center' });
+        style(7, true);
+        if (i % every === 0) text(b.label, cx, base + 4, { align: 'center' });
+        style(6, false, PDF.green);
+        if (b.sub) text(b.sub, cx, base + 7.8, { align: 'center' });
+      });
+      y += 58;
+    }
+
+    /* ---- kartu per bulan, mengikuti mode Top 3 & "Tampilkan Bulan" di web ---- */
+    const months = data.months.filter((m, i) => selectedMonthFilter === 'ALL' || String(i) === selectedMonthFilter);
+    const isGroup = rankMode === 'group';
+    heading(isGroup ? 'Top 3 Akumulasi Item' : 'Top 3 Per Transaksi',
+      isGroup ? 'Urut: akumulasi item terbesar' : 'Urut: transaksi tunggal terbesar', 46);
+    months.forEach(m => {
+      const items = isGroup ? m.top3Grouped : m.top3Transactions;
+      const h = 15 + Math.max(items.length, 1) * 13;
+      need(h);
+      box(M, y, CW, h, PDF.white, PDF.line);
+      box(M + 0.3, y + 0.3, CW - 0.6, 12.4, PDF.soft, null, 1.6);
+      style(9, true, PDF.green); text(m.monthNum < 99 ? pad2(m.monthNum) : '#', M + 4, y + 6);
+      style(11.5, true); text(m.monthLabel, M + 12, y + 6);
+      style(7, false, PDF.mute); text(m.transactionCount + ' transaksi · ' + m.uniqueItemCount + ' kelompok item', M + 12, y + 10.3);
+      text('TOTAL', W - M - 4, y + 4.8, { align: 'right' });
+      style(11.5, true, PDF.amber); text(formatRp(m.totalPengeluaran), W - M - 4, y + 10.3, { align: 'right' });
+
+      let ry = y + 14.5;
+      if (!items.length) {
+        style(8, false, PDF.mute); text('Belum ada transaksi pengeluaran di bulan ini.', W / 2, ry + 6, { align: 'center' });
+      }
+      items.forEach((it, i) => {
+        const share = m.totalPengeluaran > 0 ? Math.round(it.total / m.totalPengeluaran * 100) : 0;
+        box(M + 4, ry + 0.8, 7, 7, PDF.rank[i][1], null, 1.2);
+        style(8.5, true, PDF.rank[i][0]); text(i + 1, M + 7.5, ry + 5.6, { align: 'center' });
+        const count = isGroup ? '  ×' + it.frekuensi : '';
+        style(9.5, true);
+        const name = fit(it.rincian, 112);
+        doc.text(name, M + 15, ry + 4);
+        const nw = doc.getTextWidth(name);
+        style(8, false, PDF.green); if (count) text(count, M + 15 + nw, ry + 4);
+        style(7, false, PDF.mute);
+        doc.text(fit((isGroup ? groupMeta(it) : txMeta(it)).join(' · '), 124), M + 15, ry + 8.2);
+        style(9.5, true); text(formatRp(it.total), W - M - 4, ry + 4, { align: 'right' });
+        style(7, false, PDF.mute); text(share + '% dari total', W - M - 4, ry + 8.2, { align: 'right' });
+        doc.setFillColor.apply(doc, PDF.line); doc.rect(M + 15, ry + 9.8, CW - 19, 0.9, 'F');
+        doc.setFillColor.apply(doc, PDF.green); doc.rect(M + 15, ry + 9.8, (CW - 19) * Math.min(Math.max(share, 2), 100) / 100, 0.9, 'F');
+        ry += 13;
+      });
+      y += h + 5;
+    });
 
     const pages = doc.getNumberOfPages();
     for (let p = 1; p <= pages; p++) {
       doc.setPage(p);
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(120, 120, 120);
-      doc.text('Halaman ' + p + ' / ' + pages, width - M, height - 6, { align: 'right' });
+      doc.setDrawColor.apply(doc, PDF.line); doc.setLineWidth(0.25); doc.line(M, H - 11, W - M, H - 11);
+      style(7, false, PDF.mute);
+      text('PAC — Petty cash Analytics & Control · ' + data.storeName, M, H - 7);
+      text('Halaman ' + p + ' / ' + pages, W - M, H - 7, { align: 'right' });
     }
     return doc;
   }
