@@ -225,9 +225,16 @@
     @media (max-width: 560px) { .kpis{grid-template-columns:1fr} .screen{padding:0 10px 30px} .win-body{padding:14px} }
 
     .tscroll { max-height: 320px; overflow:auto; }
-    .sbar { height:5px; min-width:80px; border-radius:3px; border:1px solid var(--line); overflow:hidden; }
-    .sbar i { display:block; height:100%; background: var(--green); }
     .num { text-align:right; white-space:nowrap; }
+    .chart.hbars { display:block; height:auto; max-height:420px; overflow-y:auto; overflow-x:hidden; padding-top:0; }
+    .hrow { display:grid; grid-template-columns: 28px minmax(0, 200px) minmax(0, 1fr) 120px; gap:10px; align-items:center; padding:5px 0; }
+    .hrow .hn { color: var(--text-mute); font-size:11px; text-align:right; }
+    .hrow .hl { font-weight:700; font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .hrow .ht { height:14px; }
+    .hrow .ht i { display:block; height:100%; border-radius:0 3px 3px 0; background: var(--green); }
+    .hrow:hover .ht i { background: var(--amber); }
+    .hrow .hv { font-size:12px; font-weight:700; text-align:right; white-space:nowrap; }
+    @media (max-width: 560px) { .hrow { grid-template-columns: 24px minmax(0, 90px) minmax(0, 1fr) 96px; gap:6px; } }
 
     /* glow hanya muncul saat hover */
     .btn:hover:not(:disabled), .pchip:hover, .mchip:hover { box-shadow: 0 0 16px -6px var(--green); }
@@ -357,7 +364,7 @@
           <div class="panel-h"><b>▮ Peringkat Store</b><span id="storePanelHint"></span></div>
           <div class="tscroll">
             <table>
-              <thead><tr><th>#</th><th>Store</th><th class="num">Transaksi</th><th class="num">Total</th><th class="num">Porsi</th><th></th></tr></thead>
+              <thead><tr><th>#</th><th>Store</th><th class="num">Transaksi</th><th class="num">Total</th><th class="num">Porsi</th></tr></thead>
               <tbody id="storeTableBody"></tbody>
             </table>
           </div>
@@ -584,7 +591,7 @@
   }
   function applyMonthFilter() {
     selectedMonthFilter = document.getElementById('monthFilter').value;
-    if (currentData) { renderStoreTable(); renderMonthCards(); }
+    if (currentData) { renderChart(); renderStoreTable(); renderMonthCards(); }
   }
 
   function setBusy(busy) {
@@ -746,10 +753,8 @@
     }
   }
 
-  function renderStoreTable() {
-    const panel = document.getElementById('storePanel');
-    if (!currentData.isAll) { panel.style.display = 'none'; return; }
-    panel.style.display = 'block';
+  // peringkat store (terbesar -> terkecil), mengikuti pilihan "Tampilkan Bulan"
+  function storeRanking() {
     const sel = selectedMonthFilter === 'ALL' ? null : currentData.months[+selectedMonthFilter];
     const rows = currentData.stores.map(s => {
       const months = s.result.months.filter(m => !sel || (sel.monthNum < 99 ? m.monthNum === sel.monthNum : m.monthLabel === sel.monthLabel));
@@ -759,14 +764,38 @@
         total: months.reduce((t, m) => t + m.totalPengeluaran, 0)
       };
     }).sort((a, b) => b.total - a.total);
+    return { rows: rows, label: sel ? sel.monthLabel : currentData.filterLabel };
+  }
+
+  function renderStoreChart() {
+    const chart = document.getElementById('barChart');
+    const r = storeRanking();
+    document.getElementById('chartTitle').textContent = '▮ Peringkat Pengeluaran Store · ' + r.label;
+    document.getElementById('chartHint').textContent = r.rows.length + ' store · terbesar → terkecil';
+    const max = Math.max.apply(null, r.rows.map(x => x.total).concat([1]));
+    chart.innerHTML = r.rows.map((x, i) =>
+      '<div class="hrow" title="' + escapeHtml(x.name) + ' · ' + formatRp(x.total) + '">' +
+        '<div class="hn">' + (i + 1) + '</div>' +
+        '<div class="hl">' + escapeHtml(x.name) + '</div>' +
+        '<div class="ht"><i style="width:' + (x.total / max * 100) + '%"></i></div>' +
+        '<div class="hv">' + formatRp(x.total) + '</div>' +
+      '</div>').join('');
+  }
+
+  function renderStoreTable() {
+    const panel = document.getElementById('storePanel');
+    if (!currentData.isAll) { panel.style.display = 'none'; return; }
+    panel.style.display = 'block';
+    const ranking = storeRanking();
+    const rows = ranking.rows;
     const sum = rows.reduce((t, r) => t + r.total, 0);
     document.getElementById('storePanelHint').textContent =
-      rows.length + ' store · ' + (sel ? sel.monthLabel : currentData.filterLabel);
+      rows.length + ' store · ' + ranking.label;
     document.getElementById('storeTableBody').innerHTML = rows.map((r, i) => {
       const share = sum > 0 ? r.total / sum * 100 : 0;
       return '<tr><td>' + (i + 1) + '</td><td><b>' + escapeHtml(r.name) + '</b></td><td class="num">' + r.trx +
         '</td><td class="num" style="color:var(--amber);font-weight:700">' + formatRp(r.total) +
-        '</td><td class="num">' + share.toFixed(1) + '%</td><td style="width:22%"><div class="sbar"><i style="width:' + share + '%"></i></div></td></tr>';
+        '</td><td class="num">' + share.toFixed(1) + '%</td></tr>';
     }).join('');
   }
 
@@ -854,6 +883,8 @@
     const titleEl = document.getElementById('chartTitle');
     const hintEl = document.getElementById('chartHint');
     chart.innerHTML = '';
+    chart.classList.toggle('hbars', !!currentData.isAll);
+    if (currentData.isAll) { renderStoreChart(); return; }
     const f = currentData.filter;
     const daily = f && f.mode === 'range' && f.from && f.to;
     const weekly = !daily && f && f.mode === 'months' && f.months && f.months.length === 1;
