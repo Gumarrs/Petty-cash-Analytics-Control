@@ -315,6 +315,7 @@
         <div style="display:flex; justify-content:flex-start; flex-wrap:wrap; gap:10px; margin-top:16px;">
             <button id="searchBtn" class="btn primary" onclick="cariData()" disabled>▶ Jalankan Analisis</button>
             <button id="excelBtn" class="btn" onclick="downloadExcel()" disabled title="Jalankan analisis dulu">⤓ Download Excel</button>
+            <button id="pdfBtn" class="btn" onclick="downloadPdf()" disabled title="Jalankan analisis dulu">⤓ Download PDF</button>
         </div>
 
         <div class="bar2">
@@ -590,9 +591,11 @@
     analyzing = busy;
     document.getElementById('storeSelect').disabled = busy;
     document.getElementById('refreshBtn').disabled = busy;
-    const ex = document.getElementById('excelBtn');
-    ex.disabled = busy || !currentData;
-    ex.title = currentData ? 'Download hasil analisis (.xlsx)' : 'Jalankan analisis dulu';
+    [['excelBtn', '.xlsx'], ['pdfBtn', '.pdf']].forEach(([id, ext]) => {
+      const b = document.getElementById(id);
+      b.disabled = busy || !currentData;
+      b.title = currentData ? 'Download hasil analisis (' + ext + ')' : 'Jalankan analisis dulu';
+    });
     refreshRunBtn();
   }
   function setLoader(title, text) {
@@ -1058,15 +1061,23 @@
   const EXCELJS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
   const RP_FORMAT = '"Rp" #,##0';
 
-  function loadExcelJs() {
-    if (window.ExcelJS) return Promise.resolve();
+  function loadScript(url) {
     return new Promise((resolve, reject) => {
       const sc = document.createElement('script');
-      sc.src = EXCELJS_URL;
+      sc.src = url;
       sc.onload = resolve;
-      sc.onerror = () => { sc.remove(); reject(new Error('Library Excel tidak bisa dimuat. Cek koneksi internet.')); };
+      sc.onerror = () => { sc.remove(); reject(new Error('Library tidak bisa dimuat. Cek koneksi internet.')); };
       document.head.appendChild(sc);
     });
+  }
+  function loadExcelJs() {
+    return window.ExcelJS ? Promise.resolve() : loadScript(EXCELJS_URL);
+  }
+  function exportFileName(data, ext) {
+    const clean = t => String(t).replace(/→/g, 'sd').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    const now = new Date();
+    return 'PAC_' + clean(data.storeName) + '_' + clean(data.filterLabel) + '_' +
+      now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate()) + '.' + ext;
   }
 
   function styleHeader(row) {
@@ -1197,18 +1208,131 @@
       await loadExcelJs();
       const buffer = await buildWorkbook(data).xlsx.writeBuffer();
       const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-      const clean = t => String(t).replace(/→/g, 'sd').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
-      const now = new Date();
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'PAC_' + clean(data.storeName) + '_' + clean(data.filterLabel) + '_' +
-        now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate()) + '.xlsx';
+      a.download = exportFileName(data, 'xlsx');
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
     } catch (err) {
       alert('Gagal membuat Excel: ' + ((err && err.message) || err));
     } finally {
       btn.textContent = '⤓ Download Excel';
+      btn.disabled = analyzing || !currentData;
+    }
+  }
+
+  /* ================= EXPORT PDF ================= */
+  const JSPDF_URL = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+  const AUTOTABLE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js';
+
+  async function loadJsPdf() {
+    if (!window.jspdf) await loadScript(JSPDF_URL);
+    if (!window.jspdf.jsPDF.API.autoTable) await loadScript(AUTOTABLE_URL);
+  }
+  // font bawaan PDF tidak punya panah, tanda pisah panjang, emoji, dll.
+  function pdfText(v) {
+    return String(v == null ? '' : v).replace(/→/g, 's/d').replace(/[–—]/g, '-').replace(/[^\x20-\x7E\xA0-\xFF]/g, '?');
+  }
+
+  function buildPdf(data) {
+    const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    const M = 12;
+    const width = doc.internal.pageSize.getWidth();
+    const height = doc.internal.pageSize.getHeight();
+    let y = 16;
+
+    const line = (text, size, bold, color) => {
+      doc.setFont('helvetica', bold ? 'bold' : 'normal');
+      doc.setFontSize(size);
+      doc.setTextColor.apply(doc, color || [30, 30, 30]);
+      doc.splitTextToSize(pdfText(text), width - M * 2).forEach(t => {
+        if (y > height - 14) { doc.addPage(); y = 16; }
+        doc.text(t, M, y);
+        y += size * 0.5;
+      });
+    };
+    // right = nomor kolom yang rata kanan
+    const table = (title, head, body, right, foot) => {
+      if (y > height - 40) { doc.addPage(); y = 16; }
+      y += 4;
+      line(title, 12, true);
+      const columnStyles = {};
+      right.forEach(i => columnStyles[i] = { halign: 'right' });
+      doc.autoTable({
+        startY: y - 2, margin: { left: M, right: M, bottom: 14 },
+        head: [head], body: body.map(r => r.map(pdfText)),
+        foot: foot ? [foot.map(pdfText)] : undefined, showFoot: 'lastPage',
+        styles: { fontSize: 8.5, cellPadding: 1.6, overflow: 'linebreak' },
+        headStyles: { fillColor: [20, 83, 45], textColor: 255 },
+        footStyles: { fillColor: [226, 240, 231], textColor: 20, fontStyle: 'bold' },
+        columnStyles: columnStyles,
+        didParseCell: h => { if (h.section !== 'body' && right.indexOf(h.column.index) !== -1) h.cell.styles.halign = 'right'; }
+      });
+      y = doc.lastAutoTable.finalY + 4;
+    };
+
+    line('PAC - Petty cash Analytics & Control', 16, true, [20, 83, 45]);
+    const storeText = data.isAll ? 'All Store (' + data.stores.length + ' store)' : data.storeName;
+    line('Store: ' + storeText + '   |   Periode: ' + data.filterLabel + '   |   Diunduh: ' + new Date().toLocaleString('id-ID'), 9.5);
+    if (data.failedStores && data.failedStores.length) {
+      line('TOTAL BELUM LENGKAP. Store gagal dibaca: ' +
+        data.failedStores.map(f => f.storeName + ' (' + f.message + ')').join(', '), 9.5, true, [185, 28, 28]);
+    }
+    if (data.skippedSheets && data.skippedSheets.length) {
+      line('Tab dilewati karena bulannya tidak terdeteksi: ' + data.skippedSheets.join(', '), 9, false, [146, 98, 8]);
+    }
+
+    const trxTotal = data.months.reduce((t, m) => t + m.transactionCount, 0);
+    table('Ringkasan per Bulan', ['Bulan', 'Jumlah Transaksi', 'Total Pengeluaran'],
+      data.months.map(m => [m.monthLabel, m.transactionCount, formatRp(m.totalPengeluaran)]), [1, 2],
+      ['TOTAL', trxTotal, formatRp(data.grandTotal)]);
+    line('Rata-rata per bulan: ' + formatRp(data.avgMonthly), 9.5);
+
+    if (data.isAll) {
+      const rows = data.stores.map(s => ({
+        name: s.storeName,
+        trx: s.result.months.reduce((t, m) => t + m.transactionCount, 0),
+        total: s.result.months.reduce((t, m) => t + m.totalPengeluaran, 0)
+      })).sort((a, b) => b.total - a.total);
+      table('Peringkat Store', ['#', 'Store', 'Transaksi', 'Total', 'Porsi'],
+        rows.map((r, i) => [i + 1, r.name, r.trx, formatRp(r.total),
+          (data.grandTotal > 0 ? r.total / data.grandTotal * 100 : 0).toFixed(1) + '%']), [2, 3, 4]);
+    }
+
+    const share = (v, m) => (m.totalPengeluaran > 0 ? Math.round(v / m.totalPengeluaran * 100) : 0) + '%';
+    const groupRows = [], txRows = [];
+    data.months.forEach(m => {
+      m.top3Grouped.forEach((g, i) => groupRows.push(
+        [m.monthLabel, i + 1, g.rincian, g.frekuensi + 'x', formatRp(g.total), share(g.total, m)]));
+      m.top3Transactions.forEach((t, i) => txRows.push(
+        [m.monthLabel, i + 1].concat(data.isAll ? [t.store] : [],
+          [t.tanggal, t.rincian, t.ket, t.qty, formatRp(t.total)])));
+    });
+    table('Top 3 Akumulasi Item per Bulan', ['Bulan', 'Peringkat', 'Kelompok Item', 'Frekuensi', 'Total', '% Bulan'], groupRows, [3, 4, 5]);
+    const txHead = ['Bulan', 'Peringkat'].concat(data.isAll ? ['Store'] : [], ['Tanggal', 'Rincian', 'Ket', 'Qty', 'Nominal']);
+    table('Top 3 Transaksi per Bulan', txHead, txRows, [txHead.length - 2, txHead.length - 1]);
+
+    const pages = doc.getNumberOfPages();
+    for (let p = 1; p <= pages; p++) {
+      doc.setPage(p);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(120, 120, 120);
+      doc.text('Halaman ' + p + ' / ' + pages, width - M, height - 6, { align: 'right' });
+    }
+    return doc;
+  }
+
+  async function downloadPdf() {
+    if (!currentData) return;
+    const data = currentData;
+    const btn = document.getElementById('pdfBtn');
+    btn.disabled = true; btn.textContent = 'Menyiapkan PDF...';
+    try {
+      await loadJsPdf();
+      buildPdf(data).save(exportFileName(data, 'pdf'));
+    } catch (err) {
+      alert('Gagal membuat PDF: ' + ((err && err.message) || err));
+    } finally {
+      btn.textContent = '⤓ Download PDF';
       btn.disabled = analyzing || !currentData;
     }
   }
