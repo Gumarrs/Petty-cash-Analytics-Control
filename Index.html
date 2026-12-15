@@ -351,7 +351,7 @@
         <section class="kpis">
           <div class="kpi hi"><div class="k">Total Pengeluaran</div><div class="v" id="kpiGrandTotal">Rp 0</div><div class="s" id="kpiMonthCount">0 bulan</div></div>
           <div class="kpi"><div class="k" id="kpiAvgLabel">Rata-rata / Bulan</div><div class="v" id="kpiAvgMonthly">Rp 0</div><div class="s" id="kpiAvgSub">-</div></div>
-          <div class="kpi"><div class="k">Bulan Tertinggi</div><div class="v" id="kpiPeakMonth">-</div><div class="s" id="kpiPeakMonthVal">Rp 0</div></div>
+          <div class="kpi"><div class="k" id="kpiPeakLabel">Bulan Tertinggi</div><div class="v" id="kpiPeakMonth">-</div><div class="s" id="kpiPeakMonthVal">Rp 0</div></div>
           <div class="kpi"><div class="k">Item Terbesar</div><div class="v" id="kpiMaxTx">Rp 0</div><div class="s" id="kpiMaxTxDesc">-</div></div>
         </section>
 
@@ -884,7 +884,14 @@
     document.getElementById('kpiAvgMonthly').textContent = formatRp(avg.value);
     document.getElementById('kpiAvgSub').textContent = avg.sub;
 
-    if (currentData.peakMonth) {
+    document.getElementById('kpiPeakLabel').textContent = 'Bulan Tertinggi';
+    const singleTx = currentData.months.length === 1 && currentData.months[0].allExpenses && currentData.months[0].allExpenses[0];
+    if (singleTx) {
+      // hanya 1 bulan: tampilkan transaksi tertinggi, bukan bulan tertinggi
+      document.getElementById('kpiPeakLabel').textContent = 'Transaksi Tertinggi';
+      document.getElementById('kpiPeakMonth').textContent = formatRp(singleTx.total);
+      document.getElementById('kpiPeakMonthVal').textContent = singleTx.rincian + ' · ' + singleTx.tanggal;
+    } else if (currentData.peakMonth) {
       document.getElementById('kpiPeakMonth').textContent = currentData.peakMonth.label;
       document.getElementById('kpiPeakMonthVal').textContent = formatRp(currentData.peakMonth.total);
     } else {
@@ -1439,7 +1446,7 @@
     const kpis = [
       ['TOTAL PENGELUARAN', el('kpiGrandTotal'), el('kpiMonthCount')],
       [el('kpiAvgLabel').toUpperCase(), el('kpiAvgMonthly'), el('kpiAvgSub')],
-      ['BULAN TERTINGGI', el('kpiPeakMonth'), el('kpiPeakMonthVal')],
+      [el('kpiPeakLabel').toUpperCase(), el('kpiPeakMonth'), el('kpiPeakMonthVal')],
       ['ITEM TERBESAR', el('kpiMaxTx'), el('kpiMaxTxDesc')]
     ];
     const kw = (CW - 4) / 2;
